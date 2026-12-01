@@ -388,7 +388,7 @@ public class DetailAnggaranPanel extends JPanel {
             JButton btnUbah = new JButton("Simpan Perubahan");
             JButton btnHapus = new JButton("Hapus");
             JButton btnReset = new JButton("Bersihkan Form");
-            UiStyle.styleButton(btnTambah, true);
+            UiStyle.styleButton(btnTambah, false);
             UiStyle.styleButton(btnUbah, false);
             UiStyle.styleButton(btnHapus, false);
             UiStyle.styleButton(btnReset, false);

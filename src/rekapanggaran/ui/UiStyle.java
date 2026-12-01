@@ -86,8 +86,11 @@ final class UiStyle {
 
     static void styleTable(JTable table) {
         table.setRowHeight(36);
-        table.setShowVerticalLines(false);
-        table.setGridColor(LINE);
+        table.setShowGrid(true);
+        table.setShowVerticalLines(true);
+        table.setShowHorizontalLines(true);
+        table.setGridColor(new Color(210, 216, 225));
+        table.setIntercellSpacing(new Dimension(1, 1));
         table.setSelectionBackground(new Color(232, 237, 251));
         table.setSelectionForeground(INK);
         table.setFillsViewportHeight(true);
