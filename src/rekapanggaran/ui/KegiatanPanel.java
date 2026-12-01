@@ -8,7 +8,10 @@ import rekapanggaran.service.FormatUtil;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableCellRenderer;
+import javax.swing.table.TableColumn;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -106,6 +109,35 @@ public class KegiatanPanel extends JPanel {
         };
         table = new JTable(tableModel);
         UiStyle.styleTable(table);
+        table.setShowGrid(true);
+        table.setShowVerticalLines(true);
+        table.setShowHorizontalLines(true);
+        table.setGridColor(new Color(210, 216, 225));
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
+        var kolomNomor = table.getColumnModel().getColumn(0);
+        kolomNomor.setMinWidth(35);
+        kolomNomor.setPreferredWidth(40);
+        kolomNomor.setMaxWidth(45);
+        kolomNomor.setResizable(false);
+        DefaultTableCellRenderer perataanNomor = new DefaultTableCellRenderer();
+        perataanNomor.setHorizontalAlignment(SwingConstants.CENTER);
+        kolomNomor.setCellRenderer(perataanNomor);
+        TableCellRenderer headerDefault = table.getTableHeader().getDefaultRenderer();
+        kolomNomor.setHeaderRenderer((headerTable, value, selected, focused, row, column) -> {
+            Component header = headerDefault.getTableCellRendererComponent(
+                    headerTable, value, selected, focused, row, column);
+            if (header instanceof JLabel label) {
+                label.setHorizontalAlignment(SwingConstants.CENTER);
+            }
+            return header;
+        });
+        table.getColumnModel().getColumn(1).setPreferredWidth(180);
+        table.getColumnModel().getColumn(2).setPreferredWidth(120);
+        table.getColumnModel().getColumn(3).setPreferredWidth(130);
+        table.getColumnModel().getColumn(4).setPreferredWidth(150);
+        table.getColumnModel().getColumn(5).setPreferredWidth(130);
+        table.getColumnModel().getColumn(6).setPreferredWidth(260);
+        updateNamaKegiatanColumnWidth();
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 
         centerPanel.add(searchPanel, BorderLayout.NORTH);
@@ -172,6 +204,8 @@ public class KegiatanPanel extends JPanel {
 
     public void loadData() {
         try {
+            Integer idTerpilih = selectedId;
+            table.clearSelection();
             currentList = kegiatanDAO.findAll(txtCari.getText());
             tableModel.setRowCount(0);
             int no = 1;
@@ -186,21 +220,53 @@ public class KegiatanPanel extends JPanel {
                         k.getKeterangan()
                 });
             }
+            updateNamaKegiatanColumnWidth();
+            if (idTerpilih != null) {
+                for (int i = 0; i < currentList.size(); i++) {
+                    if (currentList.get(i).getId() == idTerpilih) {
+                        table.setRowSelectionInterval(i, i);
+                        break;
+                    }
+                }
+            }
         } catch (SQLException e) {
             JOptionPane.showMessageDialog(this, "Gagal memuat data kegiatan: " + e.getMessage(),
                     "Error Database", JOptionPane.ERROR_MESSAGE);
         }
     }
 
-    private void pilihBaris() {
-        int row = table.getSelectedRow();
-        if (row >= 0 && row < currentList.size()) {
-            Kegiatan k = currentList.get(row);
-            selectedId = k.getId();
-            txtNama.setText(k.getNamaKegiatan());
-            txtTanggal.setText(k.getTanggalKegiatan().toString());
-            txtKeterangan.setText(k.getKeterangan() != null ? k.getKeterangan() : "");
+    private void updateNamaKegiatanColumnWidth() {
+        TableColumn kolomNama = table.getColumnModel().getColumn(1);
+        FontMetrics metrics = table.getFontMetrics(table.getFont());
+        int lebar = metrics.stringWidth("Nama Kegiatan");
+        for (Kegiatan kegiatan : currentList) {
+            String nama = kegiatan.getNamaKegiatan();
+            if (nama != null) {
+                lebar = Math.max(lebar, metrics.stringWidth(nama));
+            }
         }
+        lebar += table.getIntercellSpacing().width + 20;
+        kolomNama.setPreferredWidth(lebar);
+    }
+
+    private void pilihBaris() {
+        int selectedRow = table.getSelectedRow();
+        if (selectedRow < 0) {
+            selectedId = null;
+            return;
+        }
+
+        int modelRow = table.convertRowIndexToModel(selectedRow);
+        if (modelRow < 0 || modelRow >= currentList.size()) {
+            selectedId = null;
+            return;
+        }
+
+        Kegiatan k = currentList.get(modelRow);
+        selectedId = k.getId();
+        txtNama.setText(k.getNamaKegiatan());
+        txtTanggal.setText(k.getTanggalKegiatan().toString());
+        txtKeterangan.setText(k.getKeterangan() != null ? k.getKeterangan() : "");
     }
 
     private void tambahKegiatan() {
@@ -271,13 +337,17 @@ public class KegiatanPanel extends JPanel {
     }
 
     private void bukaDetailTerpilih() {
-        int row = table.getSelectedRow();
-        if (row < 0 || row >= currentList.size()) {
+        int selectedRow = table.getSelectedRow();
+        if (selectedRow < 0) {
             JOptionPane.showMessageDialog(this, "Pilih salah satu kegiatan pada tabel terlebih dahulu.",
                     "Info", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        onOpenDetail.accept(currentList.get(row));
+        int modelRow = table.convertRowIndexToModel(selectedRow);
+        if (modelRow < 0 || modelRow >= currentList.size()) {
+            return;
+        }
+        onOpenDetail.accept(currentList.get(modelRow));
     }
 
     private void resetForm() {
