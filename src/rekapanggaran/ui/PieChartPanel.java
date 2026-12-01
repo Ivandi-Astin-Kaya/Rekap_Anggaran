@@ -24,11 +24,14 @@ public class PieChartPanel extends JPanel {
 
     public PieChartPanel() {
         setBackground(UiStyle.WHITE);
-        setPreferredSize(new Dimension(300, 240));
+        setPreferredSize(new Dimension(380, 190));
     }
 
     public void setData(List<RekapRow> rows) {
         data = rows != null ? rows : Collections.emptyList();
+        long count = data.stream().filter(row -> row.getTotalRencana().compareTo(BigDecimal.ZERO) > 0).count();
+        setPreferredSize(new Dimension(380, Math.max(190, 32 + (int) count * 29)));
+        revalidate();
         repaint();
     }
 
@@ -38,9 +41,9 @@ public class PieChartPanel extends JPanel {
         Graphics2D g = (Graphics2D) graphics.create();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-        int diameter = Math.min(150, Math.max(100, getHeight() - 70));
-        int x = 20;
-        int y = Math.max(12, (getHeight() - diameter) / 2);
+        int diameter = Math.min(150, Math.max(90, Math.min(getHeight() - 24, getWidth() / 3)));
+        int x = 14;
+        int y = Math.max(8, (getHeight() - diameter) / 2);
         int angle = 0;
         List<RekapRow> positiveData = new ArrayList<>();
         BigDecimal sum = BigDecimal.ZERO;
@@ -55,8 +58,8 @@ public class PieChartPanel extends JPanel {
             g.setColor(new Color(238, 241, 245));
             g.fillOval(x, y, diameter, diameter);
             g.setColor(UiStyle.MUTED);
-            g.setFont(getFont().deriveFont(12f));
-            g.drawString("Belum ada data anggaran", x + 4, y + diameter + 22);
+            g.setFont(getFont().deriveFont(11f));
+            g.drawString("Belum ada data anggaran", x + diameter + 18, y + diameter / 2);
             g.dispose();
             return;
         }
@@ -67,7 +70,7 @@ public class PieChartPanel extends JPanel {
                     ? 360 - angle
                     : amount.multiply(BigDecimal.valueOf(360)).divide(sum, 0, RoundingMode.DOWN).intValue();
             g.setColor(COLORS[i % COLORS.length]);
-            g.fillArc(x, y, diameter, diameter, angle, extent);
+            g.fillArc(x, y, diameter, diameter, 90 - angle, -extent);
             angle += extent;
         }
 
@@ -75,30 +78,49 @@ public class PieChartPanel extends JPanel {
         int hole = diameter / 2;
         g.fillOval(x + (diameter - hole) / 2, y + (diameter - hole) / 2, hole, hole);
         g.setColor(UiStyle.MUTED);
-        g.setFont(getFont().deriveFont(Font.BOLD, 12f));
+        g.setFont(getFont().deriveFont(9f));
         FontMetrics centerMetrics = g.getFontMetrics();
-        g.drawString("RAB", x + (diameter - centerMetrics.stringWidth("RAB")) / 2, y + diameter / 2 + 4);
+        String centerTitle = "Total RAB";
+        g.drawString(centerTitle, x + (diameter - centerMetrics.stringWidth(centerTitle)) / 2,
+                y + diameter / 2 - 2);
+        g.setColor(UiStyle.INK);
+        g.setFont(getFont().deriveFont(Font.BOLD, 9f));
+        String centerValue = FormatUtil.formatRupiah(sum);
+        FontMetrics valueMetrics = g.getFontMetrics();
+        g.drawString(centerValue, x + (diameter - valueMetrics.stringWidth(centerValue)) / 2,
+                y + diameter / 2 + 11);
 
         int legendX = x + diameter + 22;
-        int legendY = Math.max(22, (getHeight() - Math.min(positiveData.size(), 7) * 29) / 2);
-        g.setFont(getFont().deriveFont(12f));
-        int shown = Math.min(positiveData.size(), 7);
-        for (int i = 0; i < shown; i++) {
+        int legendY = Math.max(20, (getHeight() - positiveData.size() * 29) / 2 + 12);
+        Font labelFont = getFont().deriveFont(10f);
+        Font amountFont = getFont().deriveFont(9f);
+        int legendTextWidth = Math.max(0, getWidth() - legendX - 23);
+        for (int i = 0; i < positiveData.size(); i++) {
             RekapRow row = positiveData.get(i);
             int rowY = legendY + i * 29;
             g.setColor(COLORS[i % COLORS.length]);
-            g.fillRoundRect(legendX, rowY - 10, 10, 10, 3, 3);
+            g.fillRoundRect(legendX, rowY - 8, 8, 8, 3, 3);
+            g.setFont(labelFont);
             g.setColor(UiStyle.INK);
-            String label = row.getLabel();
-            if (label.length() > 19) label = label.substring(0, 17) + "…";
-            g.drawString(label, legendX + 16, rowY);
+            String label = fitText(g.getFontMetrics(), row.getLabel(), legendTextWidth);
+            g.drawString(label, legendX + 13, rowY);
             g.setColor(UiStyle.MUTED);
-            g.drawString(FormatUtil.formatRupiah(row.getTotalRencana()), legendX + 16, rowY + 14);
-        }
-        if (positiveData.size() > shown) {
-            g.setColor(UiStyle.MUTED);
-            g.drawString("+ " + (positiveData.size() - shown) + " kategori lainnya", legendX + 16, legendY + shown * 29);
+            g.setFont(amountFont);
+            int percentage = row.getTotalRencana().multiply(BigDecimal.valueOf(100))
+                    .divide(sum, 0, RoundingMode.HALF_UP).intValue();
+            String amount = FormatUtil.formatRupiah(row.getTotalRencana()) + " (" + percentage + "%)";
+            g.drawString(fitText(g.getFontMetrics(), amount, legendTextWidth), legendX + 13, rowY + 12);
         }
         g.dispose();
+    }
+
+    private String fitText(FontMetrics metrics, String text, int maxWidth) {
+        if (metrics.stringWidth(text) <= maxWidth) return text;
+        String ellipsis = "…";
+        int end = text.length();
+        while (end > 0 && metrics.stringWidth(text.substring(0, end) + ellipsis) > maxWidth) {
+            end--;
+        }
+        return end == 0 ? "" : text.substring(0, end) + ellipsis;
     }
 }
