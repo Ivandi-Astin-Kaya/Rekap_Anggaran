@@ -37,7 +37,7 @@ public class KegiatanPanel extends JPanel {
         this.onOpenDetail = onOpenDetail;
         setLayout(new BorderLayout(12, 12));
         setBackground(UiStyle.CANVAS);
-        setBorder(BorderFactory.createEmptyBorder(30, 30, 28, 30));
+        setBorder(BorderFactory.createEmptyBorder(12, 14, 14, 14));
 
         // Form Input Kegiatan
         JPanel formPanel = new JPanel(new GridBagLayout());
@@ -62,25 +62,27 @@ public class KegiatanPanel extends JPanel {
         gbc.gridx = 1; gbc.gridwidth = 3; gbc.weightx = 1.0;
         formPanel.add(txtKeterangan, gbc);
 
-        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        JPanel btnPanel = new JPanel(new BorderLayout());
+        JPanel actionButtons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        actionButtons.setOpaque(false);
         JButton btnTambah = new JButton("+ Tambah Kegiatan");
         JButton btnUbah = new JButton("Simpan Perubahan");
         JButton btnHapus = new JButton("Hapus");
         JButton btnReset = new JButton("Bersihkan Form");
         JButton btnBukaDetail = new JButton("Kelola RAB & Realisasi >>");
         btnBukaDetail.setFont(btnBukaDetail.getFont().deriveFont(Font.BOLD));
-        UiStyle.styleButton(btnTambah, true);
+        UiStyle.styleButton(btnTambah, false);
         UiStyle.styleButton(btnUbah, false);
         UiStyle.styleButton(btnHapus, false);
         UiStyle.styleButton(btnReset, false);
         UiStyle.styleButton(btnBukaDetail, false);
 
-        btnPanel.add(btnTambah);
-        btnPanel.add(btnUbah);
-        btnPanel.add(btnHapus);
-        btnPanel.add(btnReset);
-        btnPanel.add(Box.createHorizontalStrut(16));
-        btnPanel.add(btnBukaDetail);
+        actionButtons.add(btnTambah);
+        actionButtons.add(btnUbah);
+        actionButtons.add(btnHapus);
+        actionButtons.add(btnReset);
+        btnPanel.add(actionButtons, BorderLayout.WEST);
+        btnPanel.add(btnBukaDetail, BorderLayout.EAST);
 
         gbc.gridx = 0; gbc.gridy = 2; gbc.gridwidth = 4;
         formPanel.add(btnPanel, gbc);
@@ -115,16 +117,15 @@ public class KegiatanPanel extends JPanel {
         tableCard.add(tableScroll, BorderLayout.CENTER);
         centerPanel.add(tableCard, BorderLayout.CENTER);
 
-        JLabel pageTitle = UiStyle.title("Kegiatan", 30);
+        JLabel pageTitle = UiStyle.title("Kegiatan", 26);
         JPanel pageHeader = new JPanel(new BorderLayout());
         pageHeader.setOpaque(false);
-        pageHeader.setBorder(BorderFactory.createEmptyBorder(0, 0, 16, 0));
         pageHeader.add(pageTitle, BorderLayout.WEST);
         JPanel formWrapper = new JPanel(new BorderLayout());
         formWrapper.setBackground(UiStyle.WHITE);
         formWrapper.setBorder(UiStyle.cardBorder());
         formWrapper.add(formPanel, BorderLayout.CENTER);
-        JPanel north = new JPanel(new BorderLayout(0, 14));
+        JPanel north = new JPanel(new BorderLayout(0, 12));
         north.setOpaque(false);
         north.add(pageHeader, BorderLayout.NORTH);
         north.add(formWrapper, BorderLayout.CENTER);
