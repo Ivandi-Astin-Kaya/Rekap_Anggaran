@@ -31,15 +31,18 @@ public class KegiatanPanel extends JPanel {
     private final JTable table;
     private List<Kegiatan> currentList = new ArrayList<>();
     private Integer selectedId = null;
+    private Runnable onDataChanged = () -> { };
 
     public KegiatanPanel(Consumer<Kegiatan> onOpenDetail) {
         this.onOpenDetail = onOpenDetail;
         setLayout(new BorderLayout(12, 12));
-        setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        setBackground(UiStyle.CANVAS);
+        setBorder(BorderFactory.createEmptyBorder(30, 30, 28, 30));
 
         // Form Input Kegiatan
         JPanel formPanel = new JPanel(new GridBagLayout());
-        formPanel.setBorder(BorderFactory.createTitledBorder("Form Data Kegiatan / Event"));
+        formPanel.setBackground(UiStyle.WHITE);
+        formPanel.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.insets = new Insets(5, 6, 5, 6);
         gbc.fill = GridBagConstraints.HORIZONTAL;
@@ -66,6 +69,11 @@ public class KegiatanPanel extends JPanel {
         JButton btnReset = new JButton("Bersihkan Form");
         JButton btnBukaDetail = new JButton("Kelola RAB & Realisasi >>");
         btnBukaDetail.setFont(btnBukaDetail.getFont().deriveFont(Font.BOLD));
+        UiStyle.styleButton(btnTambah, true);
+        UiStyle.styleButton(btnUbah, false);
+        UiStyle.styleButton(btnHapus, false);
+        UiStyle.styleButton(btnReset, false);
+        UiStyle.styleButton(btnBukaDetail, false);
 
         btnPanel.add(btnTambah);
         btnPanel.add(btnUbah);
@@ -78,8 +86,10 @@ public class KegiatanPanel extends JPanel {
         formPanel.add(btnPanel, gbc);
 
         // Panel Pencarian + Tabel
-        JPanel centerPanel = new JPanel(new BorderLayout(8, 8));
+        JPanel centerPanel = new JPanel(new BorderLayout(8, 12));
+        centerPanel.setBackground(UiStyle.CANVAS);
         JPanel searchPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        searchPanel.setOpaque(false);
         searchPanel.add(new JLabel("Cari Kegiatan:"));
         searchPanel.add(txtCari);
         searchPanel.add(new JLabel("(Klik 2x baris untuk membuka RAB & Realisasi)"));
@@ -93,13 +103,32 @@ public class KegiatanPanel extends JPanel {
             }
         };
         table = new JTable(tableModel);
-        table.setRowHeight(25);
+        UiStyle.styleTable(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 
         centerPanel.add(searchPanel, BorderLayout.NORTH);
-        centerPanel.add(new JScrollPane(table), BorderLayout.CENTER);
+        JScrollPane tableScroll = new JScrollPane(table);
+        tableScroll.setBorder(null);
+        JPanel tableCard = new JPanel(new BorderLayout());
+        tableCard.setBackground(UiStyle.WHITE);
+        tableCard.setBorder(UiStyle.cardBorder());
+        tableCard.add(tableScroll, BorderLayout.CENTER);
+        centerPanel.add(tableCard, BorderLayout.CENTER);
 
-        add(formPanel, BorderLayout.NORTH);
+        JLabel pageTitle = UiStyle.title("Kegiatan", 30);
+        JPanel pageHeader = new JPanel(new BorderLayout());
+        pageHeader.setOpaque(false);
+        pageHeader.setBorder(BorderFactory.createEmptyBorder(0, 0, 16, 0));
+        pageHeader.add(pageTitle, BorderLayout.WEST);
+        JPanel formWrapper = new JPanel(new BorderLayout());
+        formWrapper.setBackground(UiStyle.WHITE);
+        formWrapper.setBorder(UiStyle.cardBorder());
+        formWrapper.add(formPanel, BorderLayout.CENTER);
+        JPanel north = new JPanel(new BorderLayout(0, 14));
+        north.setOpaque(false);
+        north.add(pageHeader, BorderLayout.NORTH);
+        north.add(formWrapper, BorderLayout.CENTER);
+        add(north, BorderLayout.NORTH);
         add(centerPanel, BorderLayout.CENTER);
 
         // Listeners
@@ -129,6 +158,15 @@ public class KegiatanPanel extends JPanel {
                 }
             }
         });
+    }
+
+    public void setOnDataChanged(Runnable onDataChanged) {
+        this.onDataChanged = onDataChanged != null ? onDataChanged : () -> { };
+    }
+
+    public void prepareNewActivity() {
+        resetForm();
+        txtNama.requestFocusInWindow();
     }
 
     public void loadData() {
@@ -172,6 +210,7 @@ public class KegiatanPanel extends JPanel {
             kegiatanDAO.insert(k);
             resetForm();
             loadData();
+            onDataChanged.run();
             JOptionPane.showMessageDialog(this, "Kegiatan berhasil ditambahkan.");
         } catch (IllegalArgumentException ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(), "Validasi Input", JOptionPane.WARNING_MESSAGE);
@@ -194,6 +233,7 @@ public class KegiatanPanel extends JPanel {
             kegiatanDAO.update(k);
             resetForm();
             loadData();
+            onDataChanged.run();
             JOptionPane.showMessageDialog(this, "Data kegiatan berhasil diperbarui.");
         } catch (IllegalArgumentException ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(), "Validasi Input", JOptionPane.WARNING_MESSAGE);
@@ -220,6 +260,7 @@ public class KegiatanPanel extends JPanel {
                 kegiatanDAO.delete(selectedId);
                 resetForm();
                 loadData();
+                onDataChanged.run();
                 JOptionPane.showMessageDialog(this, "Kegiatan berhasil dihapus.");
             } catch (SQLException ex) {
                 JOptionPane.showMessageDialog(this, "Gagal menghapus kegiatan: " + ex.getMessage(),

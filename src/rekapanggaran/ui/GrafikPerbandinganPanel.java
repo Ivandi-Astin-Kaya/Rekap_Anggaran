@@ -15,8 +15,8 @@ public class GrafikPerbandinganPanel extends JPanel {
 
     public GrafikPerbandinganPanel() {
         setPreferredSize(new Dimension(800, 230));
-        setBackground(Color.WHITE);
-        setBorder(BorderFactory.createLineBorder(new Color(210, 214, 220)));
+        setBackground(UiStyle.WHITE);
+        setBorder(UiStyle.cardBorder());
     }
 
     public void setData(List<RekapRow> data, String judul) {
@@ -36,26 +36,26 @@ public class GrafikPerbandinganPanel extends JPanel {
 
         // Judul & Legenda
         g2.setFont(new Font("SansSerif", Font.BOLD, 13));
-        g2.setColor(new Color(33, 37, 41));
+        g2.setColor(UiStyle.INK);
         g2.drawString(judul, 16, 22);
 
-        Color colorRencana = new Color(41, 98, 255);
-        Color colorRealisasi = new Color(0, 168, 107);
+        Color colorRencana = UiStyle.ACCENT;
+        Color colorRealisasi = new Color(151, 162, 181);
 
         int legendX = width - 220;
         g2.setColor(colorRencana);
         g2.fillRect(legendX, 11, 12, 12);
-        g2.setColor(Color.DARK_GRAY);
+        g2.setColor(UiStyle.MUTED);
         g2.setFont(new Font("SansSerif", Font.PLAIN, 11));
         g2.drawString("Rencana (RAB)", legendX + 18, 21);
 
         g2.setColor(colorRealisasi);
         g2.fillRect(legendX + 110, 11, 12, 12);
-        g2.setColor(Color.DARK_GRAY);
+        g2.setColor(UiStyle.MUTED);
         g2.drawString("Realisasi", legendX + 128, 21);
 
         if (data.isEmpty()) {
-            g2.setColor(Color.GRAY);
+            g2.setColor(UiStyle.MUTED);
             g2.setFont(new Font("SansSerif", Font.ITALIC, 12));
             g2.drawString("Belum ada data anggaran untuk ditampilkan pada grafik.", 16, height / 2);
             g2.dispose();
@@ -80,11 +80,11 @@ public class GrafikPerbandinganPanel extends JPanel {
         g2.setFont(new Font("SansSerif", Font.PLAIN, 10));
         for (int i = 0; i <= 2; i++) {
             int y = topPad + chartH - (int) ((chartH * i) / 2.0);
-            g2.setColor(new Color(230, 233, 238));
+            g2.setColor(UiStyle.LINE);
             g2.drawLine(leftPad, y, leftPad + chartW, y);
 
             BigDecimal tickVal = BigDecimal.valueOf((maxDouble * i) / 2.0);
-            g2.setColor(new Color(90, 95, 105));
+            g2.setColor(UiStyle.MUTED);
             g2.drawString(FormatUtil.formatRupiah(tickVal), 8, y + 4);
         }
 
@@ -117,7 +117,7 @@ public class GrafikPerbandinganPanel extends JPanel {
             if (label.length() > 14) {
                 label = label.substring(0, 12) + "..";
             }
-            g2.setColor(new Color(45, 50, 58));
+            g2.setColor(UiStyle.INK);
             g2.setFont(new Font("SansSerif", Font.PLAIN, 11));
             FontMetrics fm = g2.getFontMetrics();
             int labelW = fm.stringWidth(label);
@@ -126,7 +126,7 @@ public class GrafikPerbandinganPanel extends JPanel {
         }
 
         // Sumbu X utama
-        g2.setColor(new Color(160, 165, 175));
+        g2.setColor(UiStyle.LINE);
         g2.drawLine(leftPad, topPad + chartH, leftPad + chartW, topPad + chartH);
 
         g2.dispose();

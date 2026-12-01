@@ -20,6 +20,7 @@ public class DashboardPanel extends JPanel {
     private final JLabel lblTotalSelisih = new JLabel("Rp 0");
 
     private final GrafikPerbandinganPanel grafikPanel = new GrafikPerbandinganPanel();
+    private final PieChartPanel pieChartPanel = new PieChartPanel();
     private final JRadioButton rbKegiatan = new JRadioButton("Berdasarkan Kegiatan", true);
     private final JRadioButton rbJenisBiaya = new JRadioButton("Berdasarkan Jenis Biaya");
 
@@ -31,20 +32,23 @@ public class DashboardPanel extends JPanel {
 
     public DashboardPanel() {
         setLayout(new BorderLayout(12, 12));
-        setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        setBackground(UiStyle.CANVAS);
+        setBorder(BorderFactory.createEmptyBorder(30, 30, 28, 30));
 
         // 1. Kartu Rekapitulasi Semua Biaya Gabungan
         JPanel cardsPanel = new JPanel(new GridLayout(1, 3, 12, 0));
-        cardsPanel.setBorder(BorderFactory.createTitledBorder("Rekapitulasi Semua Biaya Gabungan (Akhir Jabatan)"));
-        cardsPanel.add(createSummaryCard("Total Rancangan Anggaran (RAB)", lblTotalRencana, new Color(41, 98, 255)));
-        cardsPanel.add(createSummaryCard("Total Realisasi Anggaran", lblTotalRealisasi, new Color(0, 168, 107)));
-        cardsPanel.add(createSummaryCard("Total Selisih (Rencana - Realisasi)", lblTotalSelisih, new Color(180, 83, 9)));
+        cardsPanel.setOpaque(false);
+        cardsPanel.add(createSummaryCard("Total Rancangan Anggaran (RAB)", lblTotalRencana, UiStyle.ACCENT));
+        cardsPanel.add(createSummaryCard("Total Realisasi Anggaran", lblTotalRealisasi, UiStyle.INK));
+        cardsPanel.add(createSummaryCard("Total Selisih", lblTotalSelisih, UiStyle.INK));
 
         // 2. Panel Grafik Visualisasi
-        JPanel chartWrapper = new JPanel(new BorderLayout(6, 6));
-        chartWrapper.setBorder(BorderFactory.createTitledBorder("Visualisasi Perbandingan Anggaran"));
+        JPanel chartWrapper = new JPanel(new BorderLayout(6, 10));
+        chartWrapper.setBackground(UiStyle.WHITE);
+        chartWrapper.setBorder(UiStyle.cardBorder());
 
         JPanel modePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 2));
+        modePanel.setBackground(UiStyle.WHITE);
         ButtonGroup bg = new ButtonGroup();
         bg.add(rbKegiatan);
         bg.add(rbJenisBiaya);
@@ -55,12 +59,28 @@ public class DashboardPanel extends JPanel {
         rbKegiatan.addActionListener(e -> updateChart());
         rbJenisBiaya.addActionListener(e -> updateChart());
 
-        chartWrapper.add(modePanel, BorderLayout.NORTH);
-        chartWrapper.add(grafikPanel, BorderLayout.CENTER);
+        JPanel charts = new JPanel(new GridLayout(1, 2, 14, 0));
+        charts.setBackground(UiStyle.WHITE);
+        grafikPanel.setBorder(UiStyle.cardBorder());
+        pieChartPanel.setBorder(UiStyle.cardBorder());
+        charts.add(grafikPanel);
+        charts.add(pieChartPanel);
+        JPanel chartHeading = new JPanel(new BorderLayout(10, 0));
+        chartHeading.setOpaque(false);
+        chartHeading.add(UiStyle.title("Ringkasan Anggaran", 17), BorderLayout.WEST);
+        chartHeading.add(modePanel, BorderLayout.EAST);
+        chartWrapper.add(chartHeading, BorderLayout.NORTH);
+        chartWrapper.add(charts, BorderLayout.CENTER);
 
-        JPanel topSection = new JPanel(new BorderLayout(10, 10));
+        JPanel topSection = new JPanel(new BorderLayout(10, 16));
+        topSection.setOpaque(false);
         topSection.add(cardsPanel, BorderLayout.NORTH);
         topSection.add(chartWrapper, BorderLayout.CENTER);
+
+        JLabel pageTitle = UiStyle.title("Dashboard", 30);
+        JPanel pageHeader = new JPanel(new BorderLayout());
+        pageHeader.setOpaque(false);
+        pageHeader.add(pageTitle, BorderLayout.NORTH);
 
         // 3. Tabel Rekapitulasi (Berdasarkan Kegiatan & Jenis Biaya)
         modelKegiatan = new DefaultTableModel(
@@ -72,7 +92,7 @@ public class DashboardPanel extends JPanel {
             }
         };
         JTable tblKegiatan = new JTable(modelKegiatan);
-        tblKegiatan.setRowHeight(24);
+        UiStyle.styleTable(tblKegiatan);
 
         modelJenisBiaya = new DefaultTableModel(
                 new String[]{"No", "Kategori / Jenis Biaya", "Total Rencana", "Total Realisasi", "Selisih"}, 0
@@ -83,34 +103,23 @@ public class DashboardPanel extends JPanel {
             }
         };
         JTable tblJenisBiaya = new JTable(modelJenisBiaya);
-        tblJenisBiaya.setRowHeight(24);
+        UiStyle.styleTable(tblJenisBiaya);
 
         JTabbedPane tabbedPane = new JTabbedPane();
         tabbedPane.addTab("Rekapitulasi Gabungan Berdasarkan Kegiatan", new JScrollPane(tblKegiatan));
         tabbedPane.addTab("Rekapitulasi Gabungan Berdasarkan Jenis Biaya", new JScrollPane(tblJenisBiaya));
+        tabbedPane.setBackground(UiStyle.CANVAS);
 
-        add(topSection, BorderLayout.NORTH);
+        JPanel upper = new JPanel(new BorderLayout(0, 15));
+        upper.setOpaque(false);
+        upper.add(pageHeader, BorderLayout.NORTH);
+        upper.add(topSection, BorderLayout.CENTER);
+        add(upper, BorderLayout.NORTH);
         add(tabbedPane, BorderLayout.CENTER);
     }
 
     private JPanel createSummaryCard(String title, JLabel valueLabel, Color accent) {
-        JPanel card = new JPanel(new BorderLayout(4, 6));
-        card.setBackground(Color.WHITE);
-        card.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(215, 220, 226)),
-                BorderFactory.createEmptyBorder(10, 14, 10, 14)
-        ));
-
-        JLabel lblTitle = new JLabel(title);
-        lblTitle.setFont(new Font("SansSerif", Font.PLAIN, 12));
-        lblTitle.setForeground(new Color(90, 95, 105));
-
-        valueLabel.setFont(new Font("SansSerif", Font.BOLD, 18));
-        valueLabel.setForeground(accent);
-
-        card.add(lblTitle, BorderLayout.NORTH);
-        card.add(valueLabel, BorderLayout.CENTER);
-        return card;
+        return UiStyle.card(title, valueLabel, accent);
     }
 
     public void refreshData() {
@@ -135,6 +144,7 @@ public class DashboardPanel extends JPanel {
             }
 
             listJenisBiaya = rekapDAO.getRekapBerdasarkanJenisBiaya();
+            pieChartPanel.setData(listJenisBiaya);
             modelJenisBiaya.setRowCount(0);
             no = 1;
             for (RekapRow row : listJenisBiaya) {

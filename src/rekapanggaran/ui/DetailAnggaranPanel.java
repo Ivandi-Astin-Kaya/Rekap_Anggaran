@@ -5,6 +5,7 @@ import rekapanggaran.dao.RekapDAO;
 import rekapanggaran.dao.RencanaDAO;
 import rekapanggaran.model.ItemAnggaran;
 import rekapanggaran.model.Kegiatan;
+import rekapanggaran.model.RekapRow;
 import rekapanggaran.model.SelisihItem;
 import rekapanggaran.service.AnggaranService;
 import rekapanggaran.service.FormatUtil;
@@ -28,6 +29,7 @@ public class DetailAnggaranPanel extends JPanel {
     private final RencanaDAO rencanaDAO = new RencanaDAO();
     private final RealisasiDAO realisasiDAO = new RealisasiDAO();
     private final RekapDAO rekapDAO = new RekapDAO();
+    private final Runnable onDataChanged;
 
     private Kegiatan currentKegiatan;
     private final JLabel lblHeaderKegiatan = new JLabel("Kegiatan: -");
@@ -35,27 +37,37 @@ public class DetailAnggaranPanel extends JPanel {
     private final AnggaranSubTab tabRencana;
     private final AnggaranSubTab tabRealisasi;
     private final DefaultTableModel modelSelisih;
-    private final JLabel lblRingkasanSelisih = new JLabel("Total Rencana: Rp 0 | Total Realisasi: Rp 0 | Selisih: Rp 0");
+    private final JLabel lblDetailRencana = new JLabel("Rp 0");
+    private final JLabel lblDetailRealisasi = new JLabel("Rp 0");
+    private final JLabel lblDetailSelisih = new JLabel("Rp 0");
+    private final GrafikPerbandinganPanel grafikSelisih = new GrafikPerbandinganPanel();
+    private final CardLayout sectionLayout = new CardLayout();
+    private final JPanel sectionPanel = new JPanel(sectionLayout);
 
     public DetailAnggaranPanel(Runnable onBack) {
-        setLayout(new BorderLayout(10, 10));
-        setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        this(onBack, () -> { });
+    }
 
-        // Top Bar
+    public DetailAnggaranPanel(Runnable onBack, Runnable onDataChanged) {
+        this.onDataChanged = onDataChanged != null ? onDataChanged : () -> { };
+        setLayout(new BorderLayout(10, 10));
+        setBackground(UiStyle.CANVAS);
+        setBorder(BorderFactory.createEmptyBorder(30, 30, 28, 30));
+
+        // Header Kegiatan
         JPanel topBar = new JPanel(new BorderLayout(10, 0));
-        JButton btnKembali = new JButton("<< Kembali ke Daftar Kegiatan");
+        JButton btnKembali = new JButton("Kembali ke kegiatan");
+        UiStyle.styleButton(btnKembali, false);
         btnKembali.addActionListener(e -> onBack.run());
 
-        lblHeaderKegiatan.setFont(new Font("SansSerif", Font.BOLD, 15));
+        lblHeaderKegiatan.setFont(new Font("SansSerif", Font.BOLD, 28));
+        lblHeaderKegiatan.setForeground(UiStyle.INK);
         topBar.add(btnKembali, BorderLayout.WEST);
         topBar.add(lblHeaderKegiatan, BorderLayout.CENTER);
 
-        // Tabs: RAB, Realisasi, Selisih
+        // Tampilan Dashboard, RAB, dan Realisasi
         tabRencana = new AnggaranSubTab(true);
         tabRealisasi = new AnggaranSubTab(false);
-
-        JPanel tabSelisihPanel = new JPanel(new BorderLayout(8, 8));
-        tabSelisihPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
         modelSelisih = new DefaultTableModel(
                 new String[]{"No", "Kategori Biaya", "Total Rencana (RAB)", "Total Realisasi", "Selisih"}, 0
@@ -66,33 +78,58 @@ public class DetailAnggaranPanel extends JPanel {
             }
         };
         JTable tblSelisih = new JTable(modelSelisih);
-        tblSelisih.setRowHeight(25);
+        UiStyle.styleTable(tblSelisih);
         aturKolomNomor(tblSelisih);
-
-        lblRingkasanSelisih.setFont(new Font("SansSerif", Font.BOLD, 13));
-        lblRingkasanSelisih.setBorder(BorderFactory.createEmptyBorder(6, 4, 6, 4));
-
-        tabSelisihPanel.add(new JScrollPane(tblSelisih), BorderLayout.CENTER);
-        tabSelisihPanel.add(lblRingkasanSelisih, BorderLayout.SOUTH);
-
-        JTabbedPane tabbedPane = new JTabbedPane();
-        tabbedPane.addTab("1. Rancangan Anggaran Biaya (RAB)", tabRencana);
-        tabbedPane.addTab("2. Realisasi Anggaran Biaya", tabRealisasi);
-        tabbedPane.addTab("3. Selisih Rencana vs Realisasi", tabSelisihPanel);
-
-        tabbedPane.addChangeListener(e -> {
-            if (tabbedPane.getSelectedIndex() == 2) {
-                loadSelisih();
-            }
-        });
+        JPanel dashboard = createActivityDashboard(tblSelisih);
+        sectionPanel.setOpaque(false);
+        sectionPanel.add(dashboard, "DASHBOARD");
+        sectionPanel.add(tabRencana, "RENCANA");
+        sectionPanel.add(tabRealisasi, "REALISASI");
 
         add(topBar, BorderLayout.NORTH);
-        add(tabbedPane, BorderLayout.CENTER);
+        add(sectionPanel, BorderLayout.CENTER);
+    }
+
+    private JPanel createActivityDashboard(JTable differenceTable) {
+        JPanel dashboard = new JPanel(new BorderLayout(12, 14));
+        dashboard.setOpaque(false);
+
+        JPanel summaryCards = new JPanel(new GridLayout(1, 3, 12, 0));
+        summaryCards.setOpaque(false);
+        summaryCards.add(UiStyle.card("Rancangan Anggaran", lblDetailRencana, UiStyle.ACCENT));
+        summaryCards.add(UiStyle.card("Realisasi Anggaran", lblDetailRealisasi, UiStyle.INK));
+        summaryCards.add(UiStyle.card("Selisih", lblDetailSelisih, UiStyle.INK));
+
+        grafikSelisih.setPreferredSize(new Dimension(450, 220));
+        JPanel chartCard = new JPanel(new BorderLayout(0, 10));
+        chartCard.setBackground(UiStyle.WHITE);
+        chartCard.setBorder(UiStyle.cardBorder());
+        chartCard.add(UiStyle.title("Perbandingan per kategori", 16), BorderLayout.NORTH);
+        chartCard.add(grafikSelisih, BorderLayout.CENTER);
+
+        JPanel tableCard = new JPanel(new BorderLayout(0, 10));
+        tableCard.setBackground(UiStyle.WHITE);
+        tableCard.setBorder(UiStyle.cardBorder());
+        tableCard.add(UiStyle.title("Selisih anggaran", 16), BorderLayout.NORTH);
+        tableCard.add(new JScrollPane(differenceTable), BorderLayout.CENTER);
+        JPanel lower = new JPanel(new GridLayout(1, 2, 14, 0));
+        lower.setOpaque(false);
+        lower.add(chartCard);
+        lower.add(tableCard);
+
+        dashboard.add(summaryCards, BorderLayout.NORTH);
+        dashboard.add(lower, BorderLayout.CENTER);
+        return dashboard;
+    }
+
+    public void showSection(String section) {
+        sectionLayout.show(sectionPanel, section);
+        if ("DASHBOARD".equals(section)) loadSelisih();
     }
 
     public void setKegiatan(Kegiatan kegiatan) {
         this.currentKegiatan = kegiatan;
-        lblHeaderKegiatan.setText("Kegiatan: " + kegiatan.getNamaKegiatan() + " (" + kegiatan.getTanggalKegiatan() + ")");
+        lblHeaderKegiatan.setText(kegiatan.getNamaKegiatan());
         tabRencana.onKegiatanChanged();
         tabRealisasi.onKegiatanChanged();
         loadSelisih();
@@ -120,11 +157,16 @@ public class DetailAnggaranPanel extends JPanel {
             }
 
             BigDecimal totalSelisih = sumRencana.subtract(sumRealisasi);
-            lblRingkasanSelisih.setText(
-                    "Total Rencana: " + FormatUtil.formatRupiah(sumRencana) +
-                            "   |   Total Realisasi: " + FormatUtil.formatRupiah(sumRealisasi) +
-                            "   |   Selisih Akhir Kegiatan: " + FormatUtil.formatRupiah(totalSelisih)
-            );
+            lblDetailRencana.setText(FormatUtil.formatRupiah(sumRencana));
+            lblDetailRealisasi.setText(FormatUtil.formatRupiah(sumRealisasi));
+            lblDetailSelisih.setText(FormatUtil.formatRupiah(totalSelisih));
+            List<RekapRow> chartRows = new ArrayList<>();
+            for (SelisihItem item : list) {
+                chartRows.add(new RekapRow(
+                        item.getKategoriBiaya(), "", item.getTotalRencana(), item.getTotalRealisasi(), item.getSelisih()
+                ));
+            }
+            grafikSelisih.setData(chartRows, "Rencana vs Realisasi per Kategori");
         } catch (SQLException e) {
             JOptionPane.showMessageDialog(this, "Gagal menghitung selisih: " + e.getMessage(),
                     "Error Database", JOptionPane.ERROR_MESSAGE);
@@ -176,74 +218,81 @@ public class DetailAnggaranPanel extends JPanel {
         public AnggaranSubTab(boolean isRencana) {
             this.isRencana = isRencana;
             setLayout(new BorderLayout(10, 10));
-            setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+            setBackground(UiStyle.CANVAS);
+            setBorder(BorderFactory.createEmptyBorder(18, 0, 0, 0));
 
             txtJumlahAuto.setEditable(false);
             txtJumlahAuto.setFocusable(false);
             txtJumlahAuto.setFont(txtJumlahAuto.getFont().deriveFont(Font.BOLD));
             cmbKategori.setEditable(false);
 
-            // Form Panel: 2 baris x 3 kolom (Kiri, Tengah, Kanan)
+            // Form disusun sesuai alur pengisian item anggaran.
             JPanel formPanel = new JPanel(new GridBagLayout());
-            formPanel.setBorder(BorderFactory.createTitledBorder(
-                    isRencana ? "Form Item Rancangan Anggaran Biaya (RAB)" : "Form Item Realisasi Anggaran Biaya"
+            formPanel.setBackground(UiStyle.WHITE);
+            formPanel.setBorder(BorderFactory.createCompoundBorder(
+                    UiStyle.cardBorder(), BorderFactory.createEmptyBorder(13, 15, 13, 15)
             ));
             GridBagConstraints gbc = new GridBagConstraints();
-            gbc.insets = new Insets(5, 6, 5, 6);
+            gbc.insets = new Insets(6, 7, 6, 7);
             gbc.fill = GridBagConstraints.HORIZONTAL;
 
-            // Baris 0: Keterangan (kiri) | Kategori Biaya (tengah) | Unit (kanan)
+            // Baris 1: Keterangan
             gbc.gridy = 0;
-
             gbc.gridx = 0; gbc.weightx = 0;
             formPanel.add(new JLabel("Keterangan:"), gbc);
-            gbc.gridx = 1; gbc.weightx = 1.0;
+            gbc.gridx = 1; gbc.gridwidth = 3; gbc.weightx = 1.0;
             formPanel.add(txtKeterangan, gbc);
 
-            gbc.gridx = 2; gbc.weightx = 0;
+            // Baris 2: Kategori dan unit
+            gbc.gridy = 1; gbc.gridwidth = 1;
+            gbc.gridx = 0; gbc.weightx = 0;
             formPanel.add(new JLabel("Kategori Biaya:"), gbc);
-            gbc.gridx = 3; gbc.weightx = 1.0;
+            gbc.gridx = 1; gbc.weightx = 1.0;
             formPanel.add(cmbKategori, gbc);
-
-            gbc.gridx = 4; gbc.weightx = 0;
+            gbc.gridx = 2; gbc.weightx = 0;
             formPanel.add(new JLabel("Unit:"), gbc);
-            gbc.gridx = 5; gbc.weightx = 1.0;
+            gbc.gridx = 3; gbc.weightx = 1.0;
             formPanel.add(txtUnit, gbc);
 
-            // Baris 1: Volume (kiri) | Harga Satuan (tengah) | Jumlah (kanan & read-only)
-            gbc.gridy = 1;
-
+            // Baris 3: Volume dan harga satuan
+            gbc.gridy = 2;
             gbc.gridx = 0; gbc.weightx = 0;
             formPanel.add(new JLabel("Volume:"), gbc);
             gbc.gridx = 1; gbc.weightx = 1.0;
             formPanel.add(txtVolume, gbc);
-
             gbc.gridx = 2; gbc.weightx = 0;
             formPanel.add(new JLabel("Harga Satuan:"), gbc);
             gbc.gridx = 3; gbc.weightx = 1.0;
             formPanel.add(txtHargaSatuan, gbc);
 
-            gbc.gridx = 4; gbc.weightx = 0;
-            formPanel.add(new JLabel("Jumlah:"), gbc);
-            gbc.gridx = 5; gbc.weightx = 1.0;
-            formPanel.add(txtJumlahAuto, gbc);
-
-            // Baris 2: Tombol Aksi
+            // Baris 4: Pratinjau hitungan dan tombol
             JPanel btnBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+            btnBar.setOpaque(false);
             JButton btnTambah = new JButton("+ Tambah");
             JButton btnUbah = new JButton("Simpan Perubahan");
             JButton btnHapus = new JButton("Hapus");
             JButton btnReset = new JButton("Bersihkan Form");
+            UiStyle.styleButton(btnTambah, true);
+            UiStyle.styleButton(btnUbah, false);
+            UiStyle.styleButton(btnHapus, false);
+            UiStyle.styleButton(btnReset, false);
             btnBar.add(btnTambah);
             btnBar.add(btnUbah);
             btnBar.add(btnHapus);
             btnBar.add(btnReset);
 
-            gbc.gridx = 0; gbc.gridy = 2; gbc.gridwidth = 6; gbc.weightx = 1.0;
+            JPanel previewPanel = new JPanel(new BorderLayout(7, 0));
+            previewPanel.setOpaque(false);
+            previewPanel.add(new JLabel("Perkiraan jumlah:"), BorderLayout.WEST);
+            previewPanel.add(txtJumlahAuto, BorderLayout.CENTER);
+            gbc.gridx = 0; gbc.gridy = 3; gbc.gridwidth = 2; gbc.weightx = 1.0;
+            formPanel.add(previewPanel, gbc);
+            gbc.gridx = 2; gbc.gridwidth = 2;
             formPanel.add(btnBar, gbc);
 
             // Filter & Tabel
             JPanel filterBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+            filterBar.setBackground(UiStyle.WHITE);
             cmbFilterKategori.addItem("Semua");
             for (String kat : KATEGORI_DEFAULT) {
                 cmbFilterKategori.addItem(kat);
@@ -262,11 +311,13 @@ public class DetailAnggaranPanel extends JPanel {
                 }
             };
             table = new JTable(tableModel);
-            table.setRowHeight(24);
+            UiStyle.styleTable(table);
             table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
             aturKolomNomor(table);
 
             JPanel centerArea = new JPanel(new BorderLayout(6, 6));
+            centerArea.setBackground(UiStyle.WHITE);
+            centerArea.setBorder(UiStyle.cardBorder());
             centerArea.add(filterBar, BorderLayout.NORTH);
             centerArea.add(new JScrollPane(table), BorderLayout.CENTER);
 
@@ -408,6 +459,7 @@ public class DetailAnggaranPanel extends JPanel {
                 resetForm();
                 loadItems();
                 loadSelisih();
+                onDataChanged.run();
                 JOptionPane.showMessageDialog(this, "Item anggaran berhasil ditambahkan.");
             } catch (IllegalArgumentException ex) {
                 JOptionPane.showMessageDialog(this, ex.getMessage(), "Validasi Input", JOptionPane.WARNING_MESSAGE);
@@ -443,6 +495,7 @@ public class DetailAnggaranPanel extends JPanel {
                 resetForm();
                 loadItems();
                 loadSelisih();
+                onDataChanged.run();
                 JOptionPane.showMessageDialog(this, "Item anggaran berhasil diperbarui.");
             } catch (IllegalArgumentException ex) {
                 JOptionPane.showMessageDialog(this, ex.getMessage(), "Validasi Input", JOptionPane.WARNING_MESSAGE);
@@ -474,6 +527,7 @@ public class DetailAnggaranPanel extends JPanel {
                     resetForm();
                     loadItems();
                     loadSelisih();
+                    onDataChanged.run();
                     JOptionPane.showMessageDialog(this, "Item anggaran berhasil dihapus.");
                 } catch (SQLException ex) {
                     JOptionPane.showMessageDialog(this, "Gagal menghapus item: " + ex.getMessage(), "Error Database", JOptionPane.ERROR_MESSAGE);

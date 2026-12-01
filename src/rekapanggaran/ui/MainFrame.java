@@ -1,79 +1,321 @@
 package rekapanggaran.ui;
 
+import rekapanggaran.dao.KegiatanDAO;
+import rekapanggaran.model.Kegiatan;
+
 import javax.swing.*;
+import javax.swing.border.EmptyBorder;
 import java.awt.*;
+import java.sql.SQLException;
+import java.util.List;
 
 public class MainFrame extends JFrame {
     private static final String CARD_DASHBOARD = "DASHBOARD";
     private static final String CARD_KEGIATAN = "KEGIATAN";
     private static final String CARD_DETAIL = "DETAIL";
+    private static final String DETAIL_DASHBOARD = "DASHBOARD";
+    private static final String DETAIL_RENCANA = "RENCANA";
+    private static final String DETAIL_REALISASI = "REALISASI";
 
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel contentPanel = new JPanel(cardLayout);
+    private final KegiatanDAO kegiatanDAO = new KegiatanDAO();
+    private final JPanel activityListPanel = new JPanel();
+    private JButton dashboardNavButton;
+    private JButton activitiesNavButton;
+    private String currentView = CARD_DASHBOARD;
+    private String activeActivityName = "";
 
     private final DashboardPanel dashboardPanel;
-    private KegiatanPanel kegiatanPanel;
+    private final KegiatanPanel kegiatanPanel;
     private final DetailAnggaranPanel detailAnggaranPanel;
+    private int expandedActivityId = -1;
+    private int activeActivityId = -1;
+    private String activeDetailSection = DETAIL_DASHBOARD;
 
     public MainFrame() {
-        setTitle("RekapAnggaran - Aplikasi Pencatatan & Rekapitulasi Anggaran Bendahara");
+        UiStyle.configureDefaults();
+        setTitle("RekapAnggaran");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(1080, 720);
-        setMinimumSize(new Dimension(920, 620));
+        setSize(1280, 820);
+        setMinimumSize(new Dimension(1000, 680));
         setLocationRelativeTo(null);
         setLayout(new BorderLayout());
+        getContentPane().setBackground(UiStyle.CANVAS);
 
         dashboardPanel = new DashboardPanel();
-        detailAnggaranPanel = new DetailAnggaranPanel(() -> {
-            if (kegiatanPanel != null) {
-                kegiatanPanel.loadData();
-            }
-            cardLayout.show(contentPanel, CARD_KEGIATAN);
-        });
-        kegiatanPanel = new KegiatanPanel(kegiatan -> {
-            detailAnggaranPanel.setKegiatan(kegiatan);
-            cardLayout.show(contentPanel, CARD_DETAIL);
-        });
+        detailAnggaranPanel = new DetailAnggaranPanel(this::showActivityList, this::refreshDashboard);
+        kegiatanPanel = new KegiatanPanel(kegiatan -> openActivity(kegiatan));
+        kegiatanPanel.setOnDataChanged(this::refreshActivities);
 
-        // Navigation Bar (North)
-        JPanel navBar = new JPanel(new BorderLayout());
-        navBar.setBackground(new Color(28, 45, 74));
-        navBar.setBorder(BorderFactory.createEmptyBorder(10, 14, 10, 14));
-
-        JLabel lblApp = new JLabel("RekapAnggaran | Rekapitulasi Akhir Jabatan Bendahara");
-        lblApp.setForeground(Color.WHITE);
-        lblApp.setFont(new Font("SansSerif", Font.BOLD, 15));
-
-        JPanel navButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        navButtons.setOpaque(false);
-
-        JButton btnDashboard = new JButton("Dashboard Rekapitulasi");
-        JButton btnKegiatan = new JButton("Kelola Kegiatan & Anggaran");
-
-        btnDashboard.addActionListener(e -> {
-            dashboardPanel.refreshData();
-            cardLayout.show(contentPanel, CARD_DASHBOARD);
-        });
-
-        btnKegiatan.addActionListener(e -> {
-            kegiatanPanel.loadData();
-            cardLayout.show(contentPanel, CARD_KEGIATAN);
-        });
-
-        navButtons.add(btnDashboard);
-        navButtons.add(btnKegiatan);
-
-        navBar.add(lblApp, BorderLayout.WEST);
-        navBar.add(navButtons, BorderLayout.EAST);
-
+        contentPanel.setBackground(UiStyle.CANVAS);
         contentPanel.add(dashboardPanel, CARD_DASHBOARD);
         contentPanel.add(kegiatanPanel, CARD_KEGIATAN);
         contentPanel.add(detailAnggaranPanel, CARD_DETAIL);
 
-        add(navBar, BorderLayout.NORTH);
-        add(contentPanel, BorderLayout.CENTER);
+        add(createSidebar(), BorderLayout.WEST);
+        add(createWorkspace(), BorderLayout.CENTER);
 
-        dashboardPanel.refreshData();
-        cardLayout.show(contentPanel, CARD_DASHBOARD);
+        refreshDashboard();
+        showView(CARD_DASHBOARD);
+    }
+
+    private JPanel createSidebar() {
+        JPanel sidebar = new JPanel(new BorderLayout(0, 20));
+        sidebar.setPreferredSize(new Dimension(246, 0));
+        sidebar.setBackground(UiStyle.WHITE);
+        sidebar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 0, 1, UiStyle.LINE),
+                new EmptyBorder(27, 17, 18, 17)
+        ));
+
+        JLabel brand = UiStyle.title("RekapAnggaran", 20);
+        JPanel top = new JPanel(new BorderLayout(0, 22));
+        top.setOpaque(false);
+        top.add(brand, BorderLayout.NORTH);
+
+        JPanel mainNav = new JPanel(new GridLayout(0, 1, 0, 6));
+        mainNav.setOpaque(false);
+        dashboardNavButton = createNavButton("Dashboard");
+        activitiesNavButton = createNavButton("Kegiatan");
+        dashboardNavButton.addActionListener(e -> {
+            dashboardPanel.refreshData();
+            activeActivityId = -1;
+            refreshActivityList();
+            showView(CARD_DASHBOARD);
+        });
+        activitiesNavButton.addActionListener(e -> {
+            kegiatanPanel.loadData();
+            showActivityList();
+        });
+        mainNav.add(dashboardNavButton);
+        mainNav.add(activitiesNavButton);
+        top.add(mainNav, BorderLayout.CENTER);
+
+        JPanel activityHeading = new JPanel(new BorderLayout(5, 0));
+        activityHeading.setOpaque(false);
+        JLabel activityLabel = new JLabel("KEGIATAN TERDAFTAR");
+        activityLabel.setForeground(UiStyle.MUTED);
+        activityLabel.setFont(activityLabel.getFont().deriveFont(Font.BOLD, 10f));
+        JButton addActivity = new JButton("+ Tambah");
+        addActivity.setForeground(UiStyle.ACCENT);
+        addActivity.setBackground(UiStyle.WHITE);
+        addActivity.setFocusPainted(false);
+        addActivity.setFont(addActivity.getFont().deriveFont(Font.BOLD, 11f));
+        addActivity.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 0));
+        addActivity.setContentAreaFilled(false);
+        addActivity.addActionListener(e -> {
+            showActivityList();
+            kegiatanPanel.prepareNewActivity();
+        });
+        activityHeading.add(activityLabel, BorderLayout.WEST);
+        activityHeading.add(addActivity, BorderLayout.EAST);
+
+        activityListPanel.setLayout(new BoxLayout(activityListPanel, BoxLayout.Y_AXIS));
+        activityListPanel.setOpaque(false);
+        activityListPanel.setBorder(new EmptyBorder(2, 0, 0, 0));
+
+        JPanel activitySection = new JPanel(new BorderLayout(0, 8));
+        activitySection.setOpaque(false);
+        activitySection.add(activityHeading, BorderLayout.NORTH);
+        JScrollPane activityScroll = new JScrollPane(activityListPanel);
+        activityScroll.setBorder(null);
+        activityScroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        activityScroll.getVerticalScrollBar().setUnitIncrement(14);
+        activityScroll.getViewport().setBackground(UiStyle.WHITE);
+        activityScroll.getViewport().setOpaque(false);
+        activitySection.add(activityScroll, BorderLayout.CENTER);
+
+        JPanel sidebarContent = new JPanel(new BorderLayout(0, 24));
+        sidebarContent.setOpaque(false);
+        sidebarContent.add(top, BorderLayout.NORTH);
+        sidebarContent.add(activitySection, BorderLayout.CENTER);
+        sidebar.add(sidebarContent, BorderLayout.CENTER);
+        return sidebar;
+    }
+
+    private JButton createNavButton(String text) {
+        JButton button = new JButton(text);
+        button.setHorizontalAlignment(SwingConstants.LEFT);
+        button.setForeground(UiStyle.INK);
+        button.setBackground(UiStyle.WHITE);
+        button.setFocusPainted(false);
+        button.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        button.setContentAreaFilled(false);
+        button.setOpaque(false);
+        button.setFont(button.getFont().deriveFont(Font.PLAIN, 14f));
+        return button;
+    }
+
+    private JButton createSidebarLink(String text, int leftInset) {
+        JButton button = new JButton(text);
+        button.setHorizontalAlignment(SwingConstants.LEFT);
+        button.setForeground(UiStyle.MUTED);
+        button.setBackground(UiStyle.WHITE);
+        button.setFocusPainted(false);
+        button.setBorder(BorderFactory.createEmptyBorder(8, leftInset, 8, 8));
+        button.setContentAreaFilled(false);
+        button.setOpaque(false);
+        button.setFont(button.getFont().deriveFont(Font.PLAIN, 13f));
+        return button;
+    }
+
+    private void refreshActivityList() {
+        List<Kegiatan> activities;
+        try {
+            activities = kegiatanDAO.findAll("");
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Gagal memuat daftar kegiatan: " + e.getMessage(),
+                    "Error Database", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        boolean activeActivityExists = false;
+        boolean expandedActivityExists = false;
+        activityListPanel.removeAll();
+        for (Kegiatan activity : activities) {
+            activeActivityExists |= activity.getId() == activeActivityId;
+            expandedActivityExists |= activity.getId() == expandedActivityId;
+            activityListPanel.add(createActivityNavigation(activity));
+        }
+        if (!activeActivityExists) activeActivityId = -1;
+        if (!expandedActivityExists) expandedActivityId = -1;
+        updateSidebarNavigation();
+        activityListPanel.revalidate();
+        activityListPanel.repaint();
+    }
+
+    private JPanel createActivityNavigation(Kegiatan activity) {
+        boolean expanded = expandedActivityId == activity.getId();
+        JPanel entry = new JPanel();
+        entry.setLayout(new BoxLayout(entry, BoxLayout.Y_AXIS));
+        entry.setOpaque(false);
+        entry.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JPanel heading = new JPanel(new BorderLayout(2, 0));
+        heading.setOpaque(false);
+        heading.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JButton activityLink = createSidebarLink(activity.getNamaKegiatan(), 10);
+        boolean selectedActivity = activeActivityId == activity.getId();
+        activityLink.setForeground(selectedActivity ? UiStyle.ACCENT_DARK : UiStyle.MUTED);
+        activityLink.setFont(activityLink.getFont().deriveFont(selectedActivity ? Font.BOLD : Font.PLAIN));
+        activityLink.addActionListener(e -> showActivityPage(activity, DETAIL_DASHBOARD));
+
+        JButton expandButton = new JButton(expanded ? "⌄" : "›");
+        expandButton.setForeground(UiStyle.MUTED);
+        expandButton.setBackground(UiStyle.WHITE);
+        expandButton.setFont(expandButton.getFont().deriveFont(Font.PLAIN, 17f));
+        expandButton.setFocusPainted(false);
+        expandButton.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        expandButton.setContentAreaFilled(false);
+        expandButton.setOpaque(false);
+        expandButton.addActionListener(e -> {
+            expandedActivityId = expandedActivityId == activity.getId() ? -1 : activity.getId();
+            refreshActivityList();
+        });
+        heading.add(activityLink, BorderLayout.CENTER);
+        heading.add(expandButton, BorderLayout.EAST);
+        entry.add(heading);
+
+        if (expanded) {
+            JPanel subNavigation = new JPanel();
+            subNavigation.setLayout(new BoxLayout(subNavigation, BoxLayout.Y_AXIS));
+            subNavigation.setOpaque(false);
+            subNavigation.setAlignmentX(Component.LEFT_ALIGNMENT);
+            addActivityPageLink(subNavigation, activity, "Dashboard", DETAIL_DASHBOARD);
+            addActivityPageLink(subNavigation, activity, "Rancangan", DETAIL_RENCANA);
+            addActivityPageLink(subNavigation, activity, "Realisasi", DETAIL_REALISASI);
+            entry.add(subNavigation);
+        }
+        return entry;
+    }
+
+    private void addActivityPageLink(JPanel parent, Kegiatan activity, String label, String section) {
+        JButton pageLink = createSidebarLink(label, 24);
+        boolean selected = activeActivityId == activity.getId() && section.equals(activeDetailSection);
+        pageLink.setForeground(selected ? UiStyle.ACCENT_DARK : UiStyle.MUTED);
+        pageLink.setFont(pageLink.getFont().deriveFont(selected ? Font.BOLD : Font.PLAIN));
+        pageLink.addActionListener(e -> showActivityPage(activity, section));
+        parent.add(pageLink);
+    }
+
+    private void updateSidebarNavigation() {
+        if (dashboardNavButton == null || activitiesNavButton == null) return;
+        boolean dashboardSelected = CARD_DASHBOARD.equals(currentView);
+        boolean activitiesSelected = CARD_KEGIATAN.equals(currentView);
+        setSidebarNavigationState(dashboardNavButton, dashboardSelected);
+        setSidebarNavigationState(activitiesNavButton, activitiesSelected || CARD_DETAIL.equals(currentView));
+    }
+
+    private void setSidebarNavigationState(JButton button, boolean selected) {
+        button.setForeground(selected ? UiStyle.ACCENT_DARK : UiStyle.INK);
+        button.setFont(button.getFont().deriveFont(selected ? Font.BOLD : Font.PLAIN, 14f));
+    }
+
+    private JPanel createWorkspace() {
+        JPanel workspace = new JPanel(new BorderLayout());
+        workspace.setBackground(UiStyle.CANVAS);
+        JPanel pageContainer = new JPanel(new BorderLayout());
+        pageContainer.setBackground(UiStyle.CANVAS);
+        pageContainer.add(contentPanel, BorderLayout.CENTER);
+        workspace.add(pageContainer, BorderLayout.CENTER);
+        return workspace;
+    }
+
+    private void showView(String view) {
+        currentView = view;
+        cardLayout.show(contentPanel, view);
+        updateSidebarNavigation();
+        if (CARD_DASHBOARD.equals(view)) {
+            // Breadcrumb title is updated by the active page card.
+            updateWindowTitle("Dashboard");
+        } else if (CARD_KEGIATAN.equals(view)) {
+            updateWindowTitle("Kegiatan");
+        }
+    }
+
+    private void updateWindowTitle(String title) {
+        setTitle("RekapAnggaran — " + title);
+    }
+
+    private void openActivity(Kegiatan kegiatan) {
+        showActivityPage(kegiatan, DETAIL_DASHBOARD);
+    }
+
+    private void showActivityPage(Kegiatan activity, String section) {
+        activeActivityId = activity.getId();
+        activeActivityName = activity.getNamaKegiatan();
+        expandedActivityId = activity.getId();
+        activeDetailSection = section;
+        detailAnggaranPanel.setKegiatan(activity);
+        detailAnggaranPanel.showSection(section);
+        showView(CARD_DETAIL);
+        updateActivityPageTitle();
+        refreshActivityList();
+    }
+
+    private void updateActivityPageTitle() {
+        String pageTitle = DETAIL_RENCANA.equals(activeDetailSection) ? "Rancangan Anggaran"
+                : DETAIL_REALISASI.equals(activeDetailSection) ? "Realisasi Anggaran" : "Dashboard";
+        if (activeActivityId >= 0) {
+            updateWindowTitle(activeActivityName + " — " + pageTitle);
+        }
+    }
+
+    private void showActivityList() {
+        activeActivityId = -1;
+        activeActivityName = "";
+        showView(CARD_KEGIATAN);
+        refreshActivityList();
+    }
+
+    private void refreshActivities() {
+        refreshActivityList();
+    }
+
+    private void refreshDashboard() {
+        if (dashboardPanel != null) dashboardPanel.refreshData();
+        if (kegiatanPanel != null) kegiatanPanel.loadData();
+        refreshActivities();
     }
 }

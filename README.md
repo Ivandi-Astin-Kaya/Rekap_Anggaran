@@ -5,8 +5,8 @@ Aplikasi desktop berbasis **Java Swing**, **JDBC**, dan **MySQL** untuk membantu
 ## Struktur Folder
 - `config/db.properties` : Pengaturan koneksi database MySQL (jalur relatif).
 - `data/schema.sql` : Skrip pembuatan database `db_rekap_anggaran` dan 3 tabel (`kegiatan`, `rencana_anggaran`, `realisasi_anggaran`).
-- `src/rekapanggaran/` : Kode sumber Java (Main, Config, Model, DAO, Service, UI).
-- `pom.xml` : Konfigurasi Maven untuk manajemen dependensi `mysql-connector-j` dan packaging executable `.jar`.
+- `src/rekapanggaran/` : Kode sumber Java (Main, Config, Model, DAO, Service, dan UI Swing).
+- `pom.xml` : Konfigurasi Maven untuk dependensi MySQL dan packaging executable `.jar`.
 
 ## Cara Menjalankan
 1. Jalankan layanan **MySQL** di komputer Anda (XAMPP / Laragon / MySQL Server / Homebrew).
@@ -18,3 +18,4 @@ Aplikasi desktop berbasis **Java Swing**, **JDBC**, dan **MySQL** untuk membantu
    java -jar target/RekapAnggaran.jar
    ```
    *(Pastikan folder `config/` berada di direktori yang sama saat menjalankan `java -jar RekapAnggaran.jar` agar pengaturan koneksi terbaca).*
+
