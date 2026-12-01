@@ -7,7 +7,9 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.sql.SQLException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class MainFrame extends JFrame {
     private static final String CARD_DASHBOARD = "DASHBOARD";
@@ -29,7 +31,7 @@ public class MainFrame extends JFrame {
     private final DashboardPanel dashboardPanel;
     private final KegiatanPanel kegiatanPanel;
     private final DetailAnggaranPanel detailAnggaranPanel;
-    private int expandedActivityId = -1;
+    private final Set<Integer> expandedActivityIds = new HashSet<>();
     private int activeActivityId = -1;
     private String activeDetailSection = DETAIL_DASHBOARD;
 
@@ -70,9 +72,16 @@ public class MainFrame extends JFrame {
         ));
 
         JLabel brand = UiStyle.title("RekapAnggaran", 20);
-        JPanel top = new JPanel(new BorderLayout(0, 22));
+        JPanel top = new JPanel(new BorderLayout(0, 16));
         top.setOpaque(false);
-        top.add(brand, BorderLayout.NORTH);
+        JPanel brandArea = new JPanel(new BorderLayout());
+        brandArea.setOpaque(false);
+        brandArea.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, UiStyle.LINE),
+                new EmptyBorder(0, 0, 16, 0)
+        ));
+        brandArea.add(brand, BorderLayout.CENTER);
+        top.add(brandArea, BorderLayout.NORTH);
 
         JPanel mainNav = new JPanel(new GridLayout(0, 1, 0, 6));
         mainNav.setOpaque(false);
@@ -115,7 +124,7 @@ public class MainFrame extends JFrame {
         activityListPanel.setOpaque(false);
         activityListPanel.setBorder(new EmptyBorder(2, 0, 0, 0));
 
-        JPanel activitySection = new JPanel(new BorderLayout(0, 8));
+        JPanel activitySection = new JPanel(new BorderLayout(0, 7));
         activitySection.setOpaque(false);
         activitySection.add(activityHeading, BorderLayout.NORTH);
         JScrollPane activityScroll = new JScrollPane(activityListPanel);
@@ -171,46 +180,48 @@ public class MainFrame extends JFrame {
         }
 
         boolean activeActivityExists = false;
-        boolean expandedActivityExists = false;
+        Set<Integer> existingActivityIds = new HashSet<>();
         activityListPanel.removeAll();
         for (Kegiatan activity : activities) {
             activeActivityExists |= activity.getId() == activeActivityId;
-            expandedActivityExists |= activity.getId() == expandedActivityId;
+            existingActivityIds.add(activity.getId());
             activityListPanel.add(createActivityNavigation(activity));
         }
         if (!activeActivityExists) activeActivityId = -1;
-        if (!expandedActivityExists) expandedActivityId = -1;
+        expandedActivityIds.retainAll(existingActivityIds);
         updateSidebarNavigation();
         activityListPanel.revalidate();
         activityListPanel.repaint();
     }
 
     private JPanel createActivityNavigation(Kegiatan activity) {
-        boolean expanded = expandedActivityId == activity.getId();
+        boolean expanded = expandedActivityIds.contains(activity.getId());
         JPanel entry = new JPanel();
         entry.setLayout(new BoxLayout(entry, BoxLayout.Y_AXIS));
         entry.setOpaque(false);
         entry.setAlignmentX(Component.LEFT_ALIGNMENT);
 
+        boolean selectedActivity = activeActivityId == activity.getId();
         JPanel heading = new JPanel(new BorderLayout(2, 0));
         heading.setOpaque(false);
         heading.setAlignmentX(Component.LEFT_ALIGNMENT);
         JButton activityLink = createSidebarLink(activity.getNamaKegiatan(), 10);
-        boolean selectedActivity = activeActivityId == activity.getId();
         activityLink.setForeground(selectedActivity ? UiStyle.ACCENT_DARK : UiStyle.MUTED);
         activityLink.setFont(activityLink.getFont().deriveFont(selectedActivity ? Font.BOLD : Font.PLAIN));
         activityLink.addActionListener(e -> showActivityPage(activity, DETAIL_DASHBOARD));
 
-        JButton expandButton = new JButton(expanded ? "⌄" : "›");
+        JButton expandButton = new JButton(expanded ? "▾" : "›");
         expandButton.setForeground(UiStyle.MUTED);
         expandButton.setBackground(UiStyle.WHITE);
-        expandButton.setFont(expandButton.getFont().deriveFont(Font.PLAIN, 17f));
+        expandButton.setFont(expandButton.getFont().deriveFont(Font.PLAIN, 15f));
         expandButton.setFocusPainted(false);
         expandButton.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         expandButton.setContentAreaFilled(false);
         expandButton.setOpaque(false);
         expandButton.addActionListener(e -> {
-            expandedActivityId = expandedActivityId == activity.getId() ? -1 : activity.getId();
+            if (!expandedActivityIds.add(activity.getId())) {
+                expandedActivityIds.remove(activity.getId());
+            }
             refreshActivityList();
         });
         heading.add(activityLink, BorderLayout.CENTER);
@@ -222,11 +233,15 @@ public class MainFrame extends JFrame {
             subNavigation.setLayout(new BoxLayout(subNavigation, BoxLayout.Y_AXIS));
             subNavigation.setOpaque(false);
             subNavigation.setAlignmentX(Component.LEFT_ALIGNMENT);
+            subNavigation.setBorder(new EmptyBorder(2, 8, 4, 0));
             addActivityPageLink(subNavigation, activity, "Dashboard", DETAIL_DASHBOARD);
             addActivityPageLink(subNavigation, activity, "Rancangan", DETAIL_RENCANA);
             addActivityPageLink(subNavigation, activity, "Realisasi", DETAIL_REALISASI);
             entry.add(subNavigation);
+            subNavigation.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                    subNavigation.getPreferredSize().height));
         }
+        entry.setMaximumSize(new Dimension(Integer.MAX_VALUE, entry.getPreferredSize().height));
         return entry;
     }
 
@@ -236,6 +251,7 @@ public class MainFrame extends JFrame {
         pageLink.setForeground(selected ? UiStyle.ACCENT_DARK : UiStyle.MUTED);
         pageLink.setFont(pageLink.getFont().deriveFont(selected ? Font.BOLD : Font.PLAIN));
         pageLink.addActionListener(e -> showActivityPage(activity, section));
+        pageLink.setMaximumSize(new Dimension(Integer.MAX_VALUE, pageLink.getPreferredSize().height));
         parent.add(pageLink);
     }
 
@@ -285,7 +301,7 @@ public class MainFrame extends JFrame {
     private void showActivityPage(Kegiatan activity, String section) {
         activeActivityId = activity.getId();
         activeActivityName = activity.getNamaKegiatan();
-        expandedActivityId = activity.getId();
+        expandedActivityIds.add(activity.getId());
         activeDetailSection = section;
         detailAnggaranPanel.setKegiatan(activity);
         detailAnggaranPanel.showSection(section);
