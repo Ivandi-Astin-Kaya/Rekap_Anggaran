@@ -34,7 +34,7 @@ public class GrafikPerbandinganPanel extends JPanel {
 
     private void updatePreferredSize() {
         if (horizontalBars) {
-            setPreferredSize(new Dimension(800, 14 + Math.max(1, data.size()) * 36));
+            setPreferredSize(new Dimension(800, 14 + Math.max(1, data.size()) * 48));
             revalidate();
         }
     }
@@ -170,7 +170,7 @@ public class GrafikPerbandinganPanel extends JPanel {
         int leftPad = Math.min(190, Math.max(120, width / 4));
         int rightPad = 112;
         int chartWidth = Math.max(1, width - leftPad - rightPad - 8);
-        int rowHeight = Math.max(32, (height - 8) / data.size());
+        int rowHeight = Math.max(32, Math.min(52, (height - 8) / data.size()));
         int barHeight = Math.max(5, Math.min(8, (rowHeight - 14) / 2));
         Font valueFont = new Font("SansSerif", Font.PLAIN, 10);
         Font labelFont = new Font("SansSerif", Font.PLAIN, 11);

@@ -99,7 +99,7 @@ public class DetailAnggaranPanel extends JPanel {
     }
 
     private JPanel createActivityDashboard(JTable differenceTable) {
-        JPanel dashboard = new JPanel(new BorderLayout(12, 14));
+        JPanel dashboard = new JPanel(new GridBagLayout());
         dashboard.setOpaque(false);
 
         JPanel summaryCards = new JPanel(new GridLayout(1, 4, 0, 0));
@@ -123,6 +123,7 @@ public class DetailAnggaranPanel extends JPanel {
         tableCard.setBackground(UiStyle.WHITE);
         tableCard.setBorder(UiStyle.cardBorder());
         tableCard.add(createCardHeading("Selisih per kategori", "Rencana dikurangi realisasi"), BorderLayout.NORTH);
+        differenceTable.setPreferredScrollableViewportSize(new Dimension(450, 180));
         JScrollPane tableScroll = new JScrollPane(differenceTable);
         tableScroll.setBorder(null);
         JPanel tableContent = new JPanel(new BorderLayout());
@@ -149,8 +150,19 @@ public class DetailAnggaranPanel extends JPanel {
         lower.add(chartCard);
         lower.add(tableCard);
 
-        dashboard.add(summaryCards, BorderLayout.NORTH);
-        dashboard.add(lower, BorderLayout.CENTER);
+        GridBagConstraints constraints = new GridBagConstraints();
+        constraints.gridx = 0;
+        constraints.gridy = 0;
+        constraints.weightx = 1;
+        constraints.fill = GridBagConstraints.HORIZONTAL;
+        constraints.insets = new Insets(0, 0, 14, 0);
+        dashboard.add(summaryCards, constraints);
+
+        constraints.gridy = 1;
+        constraints.weighty = 1;
+        constraints.fill = GridBagConstraints.BOTH;
+        constraints.insets = new Insets(0, 0, 0, 0);
+        dashboard.add(lower, constraints);
         return dashboard;
     }
 
