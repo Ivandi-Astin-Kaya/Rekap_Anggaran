@@ -17,8 +17,12 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 public class KegiatanPanel extends JPanel {
@@ -58,7 +62,15 @@ public class KegiatanPanel extends JPanel {
         gbc.gridx = 2; gbc.weightx = 0;
         formPanel.add(new JLabel("Tanggal (YYYY-MM-DD):"), gbc);
         gbc.gridx = 3; gbc.weightx = 0.5;
-        formPanel.add(txtTanggal, gbc);
+        JPanel datePanel = new JPanel(new BorderLayout(6, 0));
+        datePanel.setOpaque(false);
+        datePanel.add(txtTanggal, BorderLayout.CENTER);
+        JButton btnPilihTanggal = new JButton("Kalender");
+        UiStyle.styleButton(btnPilihTanggal, false);
+        btnPilihTanggal.addActionListener(e ->
+                new CalendarDialog(SwingUtilities.getWindowAncestor(this), txtTanggal).setVisible(true));
+        datePanel.add(btnPilihTanggal, BorderLayout.EAST);
+        formPanel.add(datePanel, gbc);
 
         gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0;
         formPanel.add(new JLabel("Keterangan:"), gbc);
@@ -356,5 +368,101 @@ public class KegiatanPanel extends JPanel {
         txtTanggal.setText(LocalDate.now().toString());
         txtKeterangan.setText("");
         table.clearSelection();
+    }
+
+    private static class CalendarDialog extends JDialog {
+        private final JTextField targetField;
+        private final JLabel monthLabel = new JLabel("", SwingConstants.CENTER);
+        private final JPanel datesPanel = new JPanel(new GridLayout(6, 7, 4, 4));
+        private YearMonth displayedMonth;
+
+        private CalendarDialog(Window owner, JTextField targetField) {
+            super(owner, "Pilih Tanggal", Dialog.ModalityType.APPLICATION_MODAL);
+            this.targetField = targetField;
+            LocalDate selectedDate;
+            try {
+                selectedDate = LocalDate.parse(targetField.getText().trim());
+            } catch (DateTimeParseException ex) {
+                selectedDate = LocalDate.now();
+            }
+            displayedMonth = YearMonth.from(selectedDate);
+
+            JPanel header = new JPanel(new BorderLayout(8, 0));
+            JButton previousMonth = new JButton("<");
+            JButton nextMonth = new JButton(">");
+            previousMonth.addActionListener(e -> {
+                displayedMonth = displayedMonth.minusMonths(1);
+                renderCalendar();
+            });
+            nextMonth.addActionListener(e -> {
+                displayedMonth = displayedMonth.plusMonths(1);
+                renderCalendar();
+            });
+            header.add(previousMonth, BorderLayout.WEST);
+            header.add(monthLabel, BorderLayout.CENTER);
+            header.add(nextMonth, BorderLayout.EAST);
+
+            JPanel calendar = new JPanel(new BorderLayout(0, 8));
+            calendar.add(header, BorderLayout.NORTH);
+            JPanel weekdays = new JPanel(new GridLayout(1, 7, 4, 4));
+            for (String weekday : new String[]{"Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"}) {
+                JLabel label = new JLabel(weekday, SwingConstants.CENTER);
+                label.setForeground(UiStyle.MUTED);
+                weekdays.add(label);
+            }
+            JPanel calendarBody = new JPanel(new BorderLayout(0, 5));
+            calendarBody.add(weekdays, BorderLayout.NORTH);
+            calendarBody.add(datesPanel, BorderLayout.CENTER);
+            calendar.add(calendarBody, BorderLayout.CENTER);
+            calendar.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+            setContentPane(calendar);
+
+            renderCalendar();
+            pack();
+            setResizable(false);
+            setLocationRelativeTo(owner);
+        }
+
+        private void renderCalendar() {
+            monthLabel.setText(displayedMonth.atDay(1).format(
+                    DateTimeFormatter.ofPattern("MMMM yyyy", Locale.forLanguageTag("id-ID"))));
+            datesPanel.removeAll();
+
+            int leadingDays = displayedMonth.atDay(1).getDayOfWeek().getValue() - 1;
+            LocalDate selectedDate;
+            try {
+                selectedDate = LocalDate.parse(targetField.getText().trim());
+            } catch (DateTimeParseException ex) {
+                selectedDate = null;
+            }
+
+            for (int i = 0; i < leadingDays; i++) {
+                datesPanel.add(new JLabel(""));
+            }
+            for (int day = 1; day <= displayedMonth.lengthOfMonth(); day++) {
+                LocalDate date = displayedMonth.atDay(day);
+                JButton dateButton = new JButton(Integer.toString(day));
+                dateButton.setMargin(new Insets(3, 3, 3, 3));
+                dateButton.setFocusPainted(false);
+                if (date.equals(selectedDate)) {
+                    dateButton.setBackground(UiStyle.ACCENT);
+                    dateButton.setForeground(UiStyle.WHITE);
+                    dateButton.setOpaque(true);
+                    dateButton.setBorderPainted(false);
+                }
+                dateButton.addActionListener(e -> {
+                    targetField.setText(date.toString());
+                    dispose();
+                });
+                datesPanel.add(dateButton);
+            }
+            while (datesPanel.getComponentCount() < 42) {
+                datesPanel.add(new JLabel(""));
+            }
+
+            datesPanel.revalidate();
+            datesPanel.repaint();
+            pack();
+        }
     }
 }
