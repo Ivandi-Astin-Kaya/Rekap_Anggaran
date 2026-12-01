@@ -17,9 +17,14 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.SQLException;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class DetailAnggaranPanel extends JPanel {
     private static final String[] KATEGORI_DEFAULT = {
@@ -37,9 +42,12 @@ public class DetailAnggaranPanel extends JPanel {
     private final AnggaranSubTab tabRencana;
     private final AnggaranSubTab tabRealisasi;
     private final DefaultTableModel modelSelisih;
+    private final JLabel lblTanggalKegiatan = new JLabel("-");
     private final JLabel lblDetailRencana = new JLabel("Rp 0");
     private final JLabel lblDetailRealisasi = new JLabel("Rp 0");
+    private final JLabel lblPersentaseRealisasi = new JLabel("0% dari RAB");
     private final JLabel lblDetailSelisih = new JLabel("Rp 0");
+    private final JLabel lblSelisihKeseluruhan = new JLabel("Rp 0");
     private final GrafikPerbandinganPanel grafikSelisih = new GrafikPerbandinganPanel();
     private final CardLayout sectionLayout = new CardLayout();
     private final JPanel sectionPanel = new JPanel(sectionLayout);
@@ -70,7 +78,7 @@ public class DetailAnggaranPanel extends JPanel {
         tabRealisasi = new AnggaranSubTab(false);
 
         modelSelisih = new DefaultTableModel(
-                new String[]{"No", "Kategori Biaya", "Total Rencana (RAB)", "Total Realisasi", "Selisih"}, 0
+                new String[]{"Kategori", "Rencana", "Realisasi", "Selisih"}, 0
         ) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -79,7 +87,7 @@ public class DetailAnggaranPanel extends JPanel {
         };
         JTable tblSelisih = new JTable(modelSelisih);
         UiStyle.styleTable(tblSelisih);
-        aturKolomNomor(tblSelisih);
+        tblSelisih.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
         JPanel dashboard = createActivityDashboard(tblSelisih);
         sectionPanel.setOpaque(false);
         sectionPanel.add(dashboard, "DASHBOARD");
@@ -94,24 +102,48 @@ public class DetailAnggaranPanel extends JPanel {
         JPanel dashboard = new JPanel(new BorderLayout(12, 14));
         dashboard.setOpaque(false);
 
-        JPanel summaryCards = new JPanel(new GridLayout(1, 3, 12, 0));
-        summaryCards.setOpaque(false);
-        summaryCards.add(UiStyle.card("Rancangan Anggaran", lblDetailRencana, UiStyle.ACCENT));
-        summaryCards.add(UiStyle.card("Realisasi Anggaran", lblDetailRealisasi, UiStyle.INK));
-        summaryCards.add(UiStyle.card("Selisih", lblDetailSelisih, UiStyle.INK));
+        JPanel summaryCards = new JPanel(new GridLayout(1, 4, 0, 0));
+        summaryCards.setBackground(UiStyle.WHITE);
+        summaryCards.setBorder(UiStyle.cardBorder());
+        summaryCards.add(createSummaryCell("Tanggal kegiatan", lblTanggalKegiatan, null, false));
+        summaryCards.add(createSummaryCell("Total RAB", lblDetailRencana, null, true));
+        summaryCards.add(createSummaryCell("Total realisasi", lblDetailRealisasi, lblPersentaseRealisasi, true));
+        summaryCards.add(createSummaryCell("Selisih", lblDetailSelisih, null, true));
 
         grafikSelisih.setPreferredSize(new Dimension(450, 220));
+        grafikSelisih.setHorizontalBars(true);
+        grafikSelisih.setBorder(null);
         JPanel chartCard = new JPanel(new BorderLayout(0, 10));
         chartCard.setBackground(UiStyle.WHITE);
         chartCard.setBorder(UiStyle.cardBorder());
-        chartCard.add(UiStyle.title("Perbandingan per kategori", 16), BorderLayout.NORTH);
+        chartCard.add(createChartHeading(), BorderLayout.NORTH);
         chartCard.add(grafikSelisih, BorderLayout.CENTER);
 
         JPanel tableCard = new JPanel(new BorderLayout(0, 10));
         tableCard.setBackground(UiStyle.WHITE);
         tableCard.setBorder(UiStyle.cardBorder());
-        tableCard.add(UiStyle.title("Selisih anggaran", 16), BorderLayout.NORTH);
-        tableCard.add(new JScrollPane(differenceTable), BorderLayout.CENTER);
+        tableCard.add(createCardHeading("Selisih per kategori", "Rencana dikurangi realisasi"), BorderLayout.NORTH);
+        JScrollPane tableScroll = new JScrollPane(differenceTable);
+        tableScroll.setBorder(null);
+        JPanel tableContent = new JPanel(new BorderLayout());
+        tableContent.setBackground(UiStyle.WHITE);
+        tableContent.add(tableScroll, BorderLayout.CENTER);
+        JPanel totalFooter = new JPanel(new BorderLayout(12, 0));
+        totalFooter.setBackground(new Color(249, 249, 246));
+        totalFooter.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, UiStyle.LINE),
+                BorderFactory.createEmptyBorder(12, 10, 12, 10)
+        ));
+        JLabel totalLabel = new JLabel("Selisih keseluruhan");
+        totalLabel.setForeground(UiStyle.MUTED);
+        totalLabel.setHorizontalAlignment(SwingConstants.RIGHT);
+        lblSelisihKeseluruhan.setHorizontalAlignment(SwingConstants.RIGHT);
+        lblSelisihKeseluruhan.setForeground(UiStyle.INK);
+        lblSelisihKeseluruhan.setFont(lblSelisihKeseluruhan.getFont().deriveFont(Font.BOLD, 15f));
+        totalFooter.add(totalLabel, BorderLayout.CENTER);
+        totalFooter.add(lblSelisihKeseluruhan, BorderLayout.EAST);
+        tableContent.add(totalFooter, BorderLayout.SOUTH);
+        tableCard.add(tableContent, BorderLayout.CENTER);
         JPanel lower = new JPanel(new GridLayout(1, 2, 14, 0));
         lower.setOpaque(false);
         lower.add(chartCard);
@@ -120,6 +152,73 @@ public class DetailAnggaranPanel extends JPanel {
         dashboard.add(summaryCards, BorderLayout.NORTH);
         dashboard.add(lower, BorderLayout.CENTER);
         return dashboard;
+    }
+
+    private JPanel createSummaryCell(String title, JLabel value, JLabel trailing, boolean separator) {
+        JPanel cell = new JPanel(new BorderLayout(0, 8));
+        cell.setOpaque(false);
+        cell.setBorder(BorderFactory.createCompoundBorder(
+                separator ? BorderFactory.createMatteBorder(0, 1, 0, 0, UiStyle.LINE)
+                        : BorderFactory.createEmptyBorder(),
+                BorderFactory.createEmptyBorder(14, 16, 14, 16)
+        ));
+
+        JPanel heading = new JPanel(new BorderLayout(6, 0));
+        heading.setOpaque(false);
+        JLabel titleLabel = new JLabel(title);
+        titleLabel.setForeground(UiStyle.MUTED);
+        titleLabel.setFont(titleLabel.getFont().deriveFont(Font.PLAIN, 12f));
+        heading.add(titleLabel, BorderLayout.WEST);
+        if (trailing != null) {
+            trailing.setForeground(UiStyle.GREEN);
+            trailing.setFont(trailing.getFont().deriveFont(Font.BOLD, 11f));
+            trailing.setHorizontalAlignment(SwingConstants.RIGHT);
+            heading.add(trailing, BorderLayout.EAST);
+        }
+
+        value.setForeground(UiStyle.INK);
+        value.setFont(value.getFont().deriveFont(Font.BOLD, 20f));
+        cell.add(heading, BorderLayout.NORTH);
+        cell.add(value, BorderLayout.CENTER);
+        return cell;
+    }
+
+    private JPanel createCardHeading(String title, String subtitle) {
+        JPanel heading = new JPanel(new BorderLayout(0, 4));
+        heading.setOpaque(false);
+        heading.add(UiStyle.title(title, 16), BorderLayout.NORTH);
+        JLabel description = new JLabel(subtitle);
+        description.setForeground(UiStyle.MUTED);
+        description.setFont(description.getFont().deriveFont(Font.PLAIN, 12f));
+        heading.add(description, BorderLayout.CENTER);
+        return heading;
+    }
+
+    private JPanel createChartHeading() {
+        JPanel heading = new JPanel(new BorderLayout(0, 8));
+        heading.setOpaque(false);
+        heading.add(createCardHeading("Rencana dan realisasi", "Perbandingan berdasarkan kategori biaya"), BorderLayout.NORTH);
+
+        JPanel legend = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
+        legend.setOpaque(false);
+        legend.add(createLegendItem(UiStyle.ACCENT_DARK, "Rencana"));
+        legend.add(createLegendItem(UiStyle.GREEN, "Realisasi"));
+        heading.add(legend, BorderLayout.CENTER);
+        return heading;
+    }
+
+    private JPanel createLegendItem(Color color, String text) {
+        JPanel item = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        item.setOpaque(false);
+        JPanel marker = new JPanel();
+        marker.setBackground(color);
+        marker.setPreferredSize(new Dimension(9, 9));
+        item.add(marker);
+        JLabel label = new JLabel(text);
+        label.setForeground(UiStyle.MUTED);
+        label.setFont(label.getFont().deriveFont(Font.PLAIN, 11f));
+        item.add(label);
+        return item;
     }
 
     public void showSection(String section) {
@@ -140,7 +239,6 @@ public class DetailAnggaranPanel extends JPanel {
         try {
             List<SelisihItem> list = rekapDAO.getSelisihPerKegiatan(currentKegiatan.getId());
             modelSelisih.setRowCount(0);
-            int no = 1;
             BigDecimal sumRencana = BigDecimal.ZERO;
             BigDecimal sumRealisasi = BigDecimal.ZERO;
 
@@ -148,7 +246,6 @@ public class DetailAnggaranPanel extends JPanel {
                 sumRencana = sumRencana.add(item.getTotalRencana());
                 sumRealisasi = sumRealisasi.add(item.getTotalRealisasi());
                 modelSelisih.addRow(new Object[]{
-                        no++,
                         item.getKategoriBiaya(),
                         FormatUtil.formatRupiah(item.getTotalRencana()),
                         FormatUtil.formatRupiah(item.getTotalRealisasi()),
@@ -157,9 +254,17 @@ public class DetailAnggaranPanel extends JPanel {
             }
 
             BigDecimal totalSelisih = sumRencana.subtract(sumRealisasi);
+            if (currentKegiatan.getTanggalKegiatan() != null) {
+                lblTanggalKegiatan.setText(currentKegiatan.getTanggalKegiatan().format(
+                        DateTimeFormatter.ofPattern("dd MMM uuuu", Locale.forLanguageTag("id-ID"))));
+            } else {
+                lblTanggalKegiatan.setText("-");
+            }
             lblDetailRencana.setText(FormatUtil.formatRupiah(sumRencana));
             lblDetailRealisasi.setText(FormatUtil.formatRupiah(sumRealisasi));
+            lblPersentaseRealisasi.setText(formatPersentaseRealisasi(sumRealisasi, sumRencana));
             lblDetailSelisih.setText(FormatUtil.formatRupiah(totalSelisih));
+            lblSelisihKeseluruhan.setText(FormatUtil.formatRupiah(totalSelisih));
             List<RekapRow> chartRows = new ArrayList<>();
             for (SelisihItem item : list) {
                 chartRows.add(new RekapRow(
@@ -171,6 +276,17 @@ public class DetailAnggaranPanel extends JPanel {
             JOptionPane.showMessageDialog(this, "Gagal menghitung selisih: " + e.getMessage(),
                     "Error Database", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private String formatPersentaseRealisasi(BigDecimal totalRealisasi, BigDecimal totalRencana) {
+        if (totalRencana.compareTo(BigDecimal.ZERO) == 0) {
+            return "0% dari RAB";
+        }
+        BigDecimal percentage = totalRealisasi.multiply(BigDecimal.valueOf(100))
+                .divide(totalRencana, 1, RoundingMode.HALF_UP);
+        DecimalFormat format = new DecimalFormat("0.#",
+                DecimalFormatSymbols.getInstance(Locale.forLanguageTag("id-ID")));
+        return format.format(percentage) + "% dari RAB";
     }
 
     private void aturKolomNomor(JTable tbl) {
