@@ -58,7 +58,7 @@ public class DetailAnggaranPanel extends JPanel {
         tabSelisihPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
         modelSelisih = new DefaultTableModel(
-                new String[]{"No", "Kategori Biaya", "Total Rencana (RAB)", "Total Realisasi", "Selisih", "Status"}, 0
+                new String[]{"No", "Kategori Biaya", "Total Rencana (RAB)", "Total Realisasi", "Selisih"}, 0
         ) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -114,16 +114,15 @@ public class DetailAnggaranPanel extends JPanel {
                         item.getKategoriBiaya(),
                         FormatUtil.formatRupiah(item.getTotalRencana()),
                         FormatUtil.formatRupiah(item.getTotalRealisasi()),
-                        FormatUtil.formatRupiah(item.getSelisih()),
-                        item.getStatus()
+                        FormatUtil.formatRupiah(item.getSelisih())
                 });
             }
 
             BigDecimal totalSelisih = sumRencana.subtract(sumRealisasi);
             lblRingkasanSelisih.setText(
                     "Total Rencana: " + FormatUtil.formatRupiah(sumRencana) +
-                    "   |   Total Realisasi: " + FormatUtil.formatRupiah(sumRealisasi) +
-                    "   |   Selisih Akhir Kegiatan: " + FormatUtil.formatRupiah(totalSelisih)
+                            "   |   Total Realisasi: " + FormatUtil.formatRupiah(sumRealisasi) +
+                            "   |   Selisih Akhir Kegiatan: " + FormatUtil.formatRupiah(totalSelisih)
             );
         } catch (SQLException e) {
             JOptionPane.showMessageDialog(this, "Gagal menghitung selisih: " + e.getMessage(),
@@ -237,7 +236,7 @@ public class DetailAnggaranPanel extends JPanel {
             filterBar.add(cmbFilterKategori);
 
             tableModel = new DefaultTableModel(
-                    new String[]{"No", "Kegiatan", "Kategori Biaya", "Volume", "Unit", "Harga Satuan", "Jumlah", "Keterangan"}, 0
+                    new String[]{"No", "Keterangan", "Kategori Biaya", "Volume", "Unit", "Harga Satuan", "Jumlah"}, 0
             ) {
                 @Override
                 public boolean isCellEditable(int row, int column) {
@@ -258,7 +257,6 @@ public class DetailAnggaranPanel extends JPanel {
             add(formPanel, BorderLayout.NORTH);
             add(centerArea, BorderLayout.CENTER);
 
-            // Auto-hitung Jumlah = Volume * Harga Satuan
             DocumentListener autoCalcListener = new DocumentListener() {
                 @Override public void insertUpdate(DocumentEvent e) { hitungPreviewJumlah(); }
                 @Override public void removeUpdate(DocumentEvent e) { hitungPreviewJumlah(); }
@@ -267,7 +265,6 @@ public class DetailAnggaranPanel extends JPanel {
             txtVolume.getDocument().addDocumentListener(autoCalcListener);
             txtHargaSatuan.getDocument().addDocumentListener(autoCalcListener);
 
-            // Cari & Filter
             txtCari.getDocument().addDocumentListener(new DocumentListener() {
                 @Override public void insertUpdate(DocumentEvent e) { loadItems(); }
                 @Override public void removeUpdate(DocumentEvent e) { loadItems(); }
@@ -275,7 +272,6 @@ public class DetailAnggaranPanel extends JPanel {
             });
             cmbFilterKategori.addActionListener(e -> loadItems());
 
-            // CRUD Actions
             btnTambah.addActionListener(e -> tambahItem());
             btnUbah.addActionListener(e -> ubahItem());
             btnHapus.addActionListener(e -> hapusItem());
@@ -324,19 +320,18 @@ public class DetailAnggaranPanel extends JPanel {
                     grandTotal = grandTotal.add(item.getJumlah());
                     tableModel.addRow(new Object[]{
                             no++,
-                            item.getNamaKegiatan(),
+                            item.getKeterangan(),
                             item.getKategoriBiaya(),
                             FormatUtil.formatAngka(item.getVolume()),
                             item.getUnit(),
                             FormatUtil.formatRupiah(item.getHargaSatuan()),
-                            FormatUtil.formatRupiah(item.getJumlah()),
-                            item.getKeterangan()
+                            FormatUtil.formatRupiah(item.getJumlah())
                     });
                 }
 
                 lblTotalSubTab.setText(
                         (isRencana ? "Total Rancangan Anggaran (RAB) Kegiatan Ini: " : "Total Realisasi Anggaran Kegiatan Ini: ")
-                        + FormatUtil.formatRupiah(grandTotal)
+                                + FormatUtil.formatRupiah(grandTotal)
                 );
             } catch (SQLException e) {
                 JOptionPane.showMessageDialog(this, "Gagal memuat data item: " + e.getMessage(),
