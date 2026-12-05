@@ -4,6 +4,15 @@ CREATE DATABASE IF NOT EXISTS db_rekap_anggaran
 
 USE db_rekap_anggaran;
 
+-- Akun login aplikasi. password_hash berisi hash PBKDF2, bukan password asli.
+CREATE TABLE IF NOT EXISTS akun_pengguna (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(100) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    aktif BOOLEAN NOT NULL DEFAULT TRUE,
+    dibuat_pada TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Tabel 1: Master Kegiatan / Event
 CREATE TABLE IF NOT EXISTS kegiatan (
     id INT AUTO_INCREMENT PRIMARY KEY,

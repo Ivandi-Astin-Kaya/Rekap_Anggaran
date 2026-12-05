@@ -1,10 +1,9 @@
 package rekapanggaran;
 
-import rekapanggaran.config.DatabaseConfig;
+import rekapanggaran.ui.LoginFrame;
 import rekapanggaran.ui.MainFrame;
 
 import javax.swing.*;
-import java.sql.Connection;
 
 public class Main {
     public static void main(String[] args) {
@@ -14,20 +13,10 @@ public class Main {
         }
 
         SwingUtilities.invokeLater(() -> {
-            try (Connection conn = DatabaseConfig.getConnection()) {
-                // Koneksi berhasil diuji saat startup
-            } catch (Exception ex) {
-                JOptionPane.showMessageDialog(
-                        null,
-                        "Gagal terhubung ke database MySQL.\n" +
-                        "Pastikan layanan MySQL aktif, database sudah dibuat dari data/schema.sql,\n" +
-                        "dan konfigurasi config/db.properties sesuai.\n\nDetail: " + ex.getMessage(),
-                        "Kesalahan Koneksi Database",
-                        JOptionPane.ERROR_MESSAGE
-                );
-            }
-            MainFrame frame = new MainFrame();
-            frame.setVisible(true);
+            new LoginFrame(username -> {
+                MainFrame frame = new MainFrame(username);
+                frame.setVisible(true);
+            }).setVisible(true);
         });
     }
 }

@@ -35,6 +35,7 @@ public class DetailAnggaranPanel extends JPanel {
     private final RealisasiDAO realisasiDAO = new RealisasiDAO();
     private final RekapDAO rekapDAO = new RekapDAO();
     private final Runnable onDataChanged;
+    private final boolean dashboardOnly;
 
     private Kegiatan currentKegiatan;
     private final JLabel lblHeaderKegiatan = new JLabel("Kegiatan: -");
@@ -53,11 +54,16 @@ public class DetailAnggaranPanel extends JPanel {
     private final JPanel sectionPanel = new JPanel(sectionLayout);
 
     public DetailAnggaranPanel(Runnable onBack) {
-        this(onBack, () -> { });
+        this(onBack, () -> { }, false);
     }
 
     public DetailAnggaranPanel(Runnable onBack, Runnable onDataChanged) {
+        this(onBack, onDataChanged, false);
+    }
+
+    public DetailAnggaranPanel(Runnable onBack, Runnable onDataChanged, boolean dashboardOnly) {
         this.onDataChanged = onDataChanged != null ? onDataChanged : () -> { };
+        this.dashboardOnly = dashboardOnly;
         setLayout(new BorderLayout(10, 10));
         setBackground(UiStyle.CANVAS);
         setBorder(BorderFactory.createEmptyBorder(30, 30, 28, 30));
@@ -67,6 +73,7 @@ public class DetailAnggaranPanel extends JPanel {
         JButton btnKembali = new JButton("Kembali ke kegiatan");
         UiStyle.styleButton(btnKembali, false);
         btnKembali.addActionListener(e -> onBack.run());
+        btnKembali.setVisible(!dashboardOnly);
 
         lblHeaderKegiatan.setFont(new Font("SansSerif", Font.BOLD, 28));
         lblHeaderKegiatan.setForeground(UiStyle.INK);
@@ -91,8 +98,10 @@ public class DetailAnggaranPanel extends JPanel {
         JPanel dashboard = createActivityDashboard(tblSelisih);
         sectionPanel.setOpaque(false);
         sectionPanel.add(dashboard, "DASHBOARD");
-        sectionPanel.add(tabRencana, "RENCANA");
-        sectionPanel.add(tabRealisasi, "REALISASI");
+        if (!dashboardOnly) {
+            sectionPanel.add(tabRencana, "RENCANA");
+            sectionPanel.add(tabRealisasi, "REALISASI");
+        }
 
         add(topBar, BorderLayout.NORTH);
         add(sectionPanel, BorderLayout.CENTER);
@@ -234,6 +243,7 @@ public class DetailAnggaranPanel extends JPanel {
     }
 
     public void showSection(String section) {
+        if (dashboardOnly && !"DASHBOARD".equals(section)) section = "DASHBOARD";
         sectionLayout.show(sectionPanel, section);
         if ("DASHBOARD".equals(section)) loadSelisih();
     }
@@ -241,8 +251,10 @@ public class DetailAnggaranPanel extends JPanel {
     public void setKegiatan(Kegiatan kegiatan) {
         this.currentKegiatan = kegiatan;
         lblHeaderKegiatan.setText(kegiatan.getNamaKegiatan());
-        tabRencana.onKegiatanChanged();
-        tabRealisasi.onKegiatanChanged();
+        if (!dashboardOnly) {
+            tabRencana.onKegiatanChanged();
+            tabRealisasi.onKegiatanChanged();
+        }
         loadSelisih();
     }
 

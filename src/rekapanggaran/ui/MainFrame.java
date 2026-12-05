@@ -18,11 +18,13 @@ public class MainFrame extends JFrame {
     private static final String DETAIL_DASHBOARD = "DASHBOARD";
     private static final String DETAIL_RENCANA = "RENCANA";
     private static final String DETAIL_REALISASI = "REALISASI";
+    private static final String STUDENT_USERNAME = "student";
 
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel contentPanel = new JPanel(cardLayout);
     private final KegiatanDAO kegiatanDAO = new KegiatanDAO();
     private final JPanel activityListPanel = new JPanel();
+    private final boolean studentUser;
     private JButton dashboardNavButton;
     private JButton activitiesNavButton;
     private String currentView = CARD_DASHBOARD;
@@ -35,7 +37,8 @@ public class MainFrame extends JFrame {
     private int activeActivityId = -1;
     private String activeDetailSection = DETAIL_DASHBOARD;
 
-    public MainFrame() {
+    public MainFrame(String username) {
+        studentUser = STUDENT_USERNAME.equalsIgnoreCase(username == null ? "" : username.trim());
         UiStyle.configureDefaults();
         setTitle("RekapAnggaran");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -46,13 +49,17 @@ public class MainFrame extends JFrame {
         getContentPane().setBackground(UiStyle.CANVAS);
 
         dashboardPanel = new DashboardPanel();
-        detailAnggaranPanel = new DetailAnggaranPanel(this::showActivityList, this::refreshDashboard);
-        kegiatanPanel = new KegiatanPanel(kegiatan -> openActivity(kegiatan));
-        kegiatanPanel.setOnDataChanged(this::refreshActivities);
+        detailAnggaranPanel = new DetailAnggaranPanel(this::showActivityList, this::refreshDashboard, studentUser);
+        if (studentUser) {
+            kegiatanPanel = null;
+        } else {
+            kegiatanPanel = new KegiatanPanel(this::openActivity);
+            kegiatanPanel.setOnDataChanged(this::refreshActivities);
+        }
 
         contentPanel.setBackground(UiStyle.CANVAS);
         contentPanel.add(dashboardPanel, CARD_DASHBOARD);
-        contentPanel.add(kegiatanPanel, CARD_KEGIATAN);
+        if (kegiatanPanel != null) contentPanel.add(kegiatanPanel, CARD_KEGIATAN);
         contentPanel.add(detailAnggaranPanel, CARD_DETAIL);
 
         add(createSidebar(), BorderLayout.WEST);
@@ -87,6 +94,7 @@ public class MainFrame extends JFrame {
         mainNav.setOpaque(false);
         dashboardNavButton = createNavButton("Dashboard");
         activitiesNavButton = createNavButton("Kegiatan");
+        activitiesNavButton.setVisible(!studentUser);
         dashboardNavButton.addActionListener(e -> {
             dashboardPanel.refreshData();
             activeActivityId = -1;
@@ -98,7 +106,7 @@ public class MainFrame extends JFrame {
             showActivityList();
         });
         mainNav.add(dashboardNavButton);
-        mainNav.add(activitiesNavButton);
+        if (!studentUser) mainNav.add(activitiesNavButton);
         top.add(mainNav, BorderLayout.CENTER);
 
         JPanel activityHeading = new JPanel(new BorderLayout(5, 0));
@@ -113,6 +121,7 @@ public class MainFrame extends JFrame {
         addActivity.setFont(addActivity.getFont().deriveFont(Font.BOLD, 11f));
         addActivity.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 0));
         addActivity.setContentAreaFilled(false);
+        addActivity.setVisible(!studentUser);
         addActivity.addActionListener(e -> {
             showActivityList();
             kegiatanPanel.prepareNewActivity();
@@ -210,6 +219,13 @@ public class MainFrame extends JFrame {
         activityLink.setFont(activityLink.getFont().deriveFont(selectedActivity ? Font.BOLD : Font.PLAIN));
         activityLink.addActionListener(e -> showActivityPage(activity, DETAIL_DASHBOARD));
 
+        heading.add(activityLink, BorderLayout.CENTER);
+        if (studentUser) {
+            entry.add(heading);
+            entry.setMaximumSize(new Dimension(Integer.MAX_VALUE, entry.getPreferredSize().height));
+            return entry;
+        }
+
         JButton expandButton = new JButton(expanded ? "▾" : "›");
         expandButton.setForeground(UiStyle.MUTED);
         expandButton.setBackground(UiStyle.WHITE);
@@ -224,7 +240,6 @@ public class MainFrame extends JFrame {
             }
             refreshActivityList();
         });
-        heading.add(activityLink, BorderLayout.CENTER);
         heading.add(expandButton, BorderLayout.EAST);
         entry.add(heading);
 
@@ -279,6 +294,7 @@ public class MainFrame extends JFrame {
     }
 
     private void showView(String view) {
+        if (studentUser && CARD_KEGIATAN.equals(view)) return;
         currentView = view;
         cardLayout.show(contentPanel, view);
         updateSidebarNavigation();
@@ -299,9 +315,10 @@ public class MainFrame extends JFrame {
     }
 
     private void showActivityPage(Kegiatan activity, String section) {
+        if (studentUser) section = DETAIL_DASHBOARD;
         activeActivityId = activity.getId();
         activeActivityName = activity.getNamaKegiatan();
-        expandedActivityIds.add(activity.getId());
+        if (!studentUser) expandedActivityIds.add(activity.getId());
         activeDetailSection = section;
         detailAnggaranPanel.setKegiatan(activity);
         detailAnggaranPanel.showSection(section);
@@ -319,6 +336,7 @@ public class MainFrame extends JFrame {
     }
 
     private void showActivityList() {
+        if (studentUser) return;
         activeActivityId = -1;
         activeActivityName = "";
         showView(CARD_KEGIATAN);
@@ -326,12 +344,13 @@ public class MainFrame extends JFrame {
     }
 
     private void refreshActivities() {
+        if (studentUser) return;
         refreshActivityList();
     }
 
     private void refreshDashboard() {
         if (dashboardPanel != null) dashboardPanel.refreshData();
         if (kegiatanPanel != null) kegiatanPanel.loadData();
-        refreshActivities();
+        refreshActivityList();
     }
 }
