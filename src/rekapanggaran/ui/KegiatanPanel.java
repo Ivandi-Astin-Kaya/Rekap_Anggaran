@@ -177,6 +177,7 @@ public class KegiatanPanel extends JPanel {
         add(centerPanel, BorderLayout.CENTER);
 
         // Listeners
+        txtNama.addActionListener(e -> txtKeterangan.requestFocusInWindow());
         btnTambah.addActionListener(e -> tambahKegiatan());
         btnUbah.addActionListener(e -> ubahKegiatan());
         btnHapus.addActionListener(e -> hapusKegiatan());

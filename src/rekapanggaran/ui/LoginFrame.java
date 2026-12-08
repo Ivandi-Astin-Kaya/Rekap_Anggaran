@@ -38,6 +38,7 @@ public class LoginFrame extends JFrame {
         getRootPane().setDefaultButton(loginButton);
         setLocationRelativeTo(null);
 
+        usernameField.addActionListener(event -> passwordField.requestFocusInWindow());
         showPasswordCheckBox.addActionListener(event ->
                 passwordField.setEchoChar(showPasswordCheckBox.isSelected() ? (char) 0 : passwordEchoChar));
         loginButton.addActionListener(event -> login());
