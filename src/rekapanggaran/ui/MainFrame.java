@@ -149,6 +149,25 @@ public class MainFrame extends JFrame {
         sidebarContent.add(top, BorderLayout.NORTH);
         sidebarContent.add(activitySection, BorderLayout.CENTER);
         sidebar.add(sidebarContent, BorderLayout.CENTER);
+
+        JButton signOutButton = createNavButton("Sign out");
+        signOutButton.setForeground(new Color(185, 28, 28));
+        signOutButton.setBackground(new Color(254, 242, 242));
+        signOutButton.setContentAreaFilled(true);
+        signOutButton.setOpaque(true);
+        signOutButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        signOutButton.addActionListener(e -> {
+            dispose();
+            new LoginFrame(username -> new MainFrame(username).setVisible(true)).setVisible(true);
+        });
+        JPanel signOutArea = new JPanel(new BorderLayout());
+        signOutArea.setOpaque(false);
+        signOutArea.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, UiStyle.LINE),
+                new EmptyBorder(12, 0, 0, 0)
+        ));
+        signOutArea.add(signOutButton, BorderLayout.CENTER);
+        sidebar.add(signOutArea, BorderLayout.SOUTH);
         return sidebar;
     }
 
