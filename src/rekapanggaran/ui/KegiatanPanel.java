@@ -59,9 +59,9 @@ public class KegiatanPanel extends JPanel {
         gbc.gridx = 1; gbc.weightx = 1.0;
         formPanel.add(txtNama, gbc);
 
-        gbc.gridx = 2; gbc.weightx = 0;
+        gbc.gridx = 2; gbc.gridy = 0; gbc.weightx = 0;
         formPanel.add(new JLabel("Tanggal (YYYY-MM-DD):"), gbc);
-        gbc.gridx = 3; gbc.weightx = 0.5;
+        gbc.gridx = 3; gbc.weightx = 0; gbc.gridwidth = 1;
         JPanel datePanel = new JPanel(new BorderLayout(6, 0));
         datePanel.setOpaque(false);
         datePanel.add(txtTanggal, BorderLayout.CENTER);
@@ -72,7 +72,7 @@ public class KegiatanPanel extends JPanel {
         datePanel.add(btnPilihTanggal, BorderLayout.EAST);
         formPanel.add(datePanel, gbc);
 
-        gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0;
+        gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0; gbc.gridwidth = 1;
         formPanel.add(new JLabel("Keterangan:"), gbc);
         gbc.gridx = 1; gbc.gridwidth = 3; gbc.weightx = 1.0;
         formPanel.add(txtKeterangan, gbc);

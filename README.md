@@ -6,7 +6,7 @@ Aplikasi desktop berbasis **Java Swing**, **JDBC**, dan **MySQL** untuk membantu
 - `config/db.properties` : Pengaturan koneksi database MySQL (jalur relatif).
 - `data/schema.sql` : Skrip pembuatan database `db_rekap_anggaran` beserta tabel akun, kegiatan, RAB, dan realisasi.
 - `src/rekapanggaran/` : Kode sumber Java (Main, Config, Model, DAO, Service, dan UI Swing).
-- `pom.xml` : Konfigurasi Maven untuk dependensi MySQL dan packaging executable `.jar`.
+- `pom.xml` : Konfigurasi Maven untuk MySQL, ekspor DOCX/XLSX (Apache POI), dan packaging executable `.jar`.
 
 ## Cara Menjalankan
 1. Jalankan layanan **MySQL** di komputer Anda (XAMPP / Laragon / MySQL Server / Homebrew).
@@ -43,6 +43,16 @@ Password tidak disimpan sebagai teks biasa. Untuk membuat hash password secara l
    ```
 
 Hash dibuat dengan PBKDF2-HMAC-SHA256, salt acak, dan 600.000 iterasi. Proses login mengambil akun menggunakan `PreparedStatement`, sehingga nilai username diperlakukan sebagai data dan bukan bagian dari perintah SQL. Jangan membagikan hash atau password akun.
+
+## Ekspor Laporan Kegiatan
+
+1. Pada halaman **Kegiatan**, buka dashboard event yang dipilih. Tombol **Export Word** dan **Export Excel** tersedia di baris judul dashboard event.
+2. Pilih lokasi simpan. Aplikasi membuat file `.docx` atau `.xlsx` berisi ringkasan, tabel rancangan anggaran, tabel realisasi, dan total. Grafik tidak disertakan dalam ekspor untuk sementara.
+3. Dokumen Word menggunakan Times New Roman 12 pt, spasi 1,5, kertas A4 potret, tabel dan kolom berlebar tetap proporsional di dalam margin, teks panjang dibungkus, header diulang, serta baris dijaga agar tidak terpotong. File Excel memakai lebar kolom proporsional tetap, dengan teks keterangan dan kategori dibungkus.
+
+Dependensi laporan dikelola Maven: Apache POI `poi-ooxml` 5.4.1 untuk DOCX/XLSX. Jalankan `mvn clean package` untuk membangun ulang aplikasi beserta dependensinya.
+
+Nilai ringkasan dihitung dari data event terpilih: **Total Pemasukan** merepresentasikan total RAB (pagu), **Total Pengeluaran** adalah total realisasi, **Sisa Anggaran** adalah RAB dikurangi realisasi, dan **Anggaran Terealisasi** adalah realisasi dibagi RAB. Skema saat ini tidak menyimpan pemasukan sebagai entitas terpisah. Format mata uang dan persentase ditulis konsisten, misalnya `Rp1.030.000` dan `98,75%`.
 
 ## Akses Student
 
