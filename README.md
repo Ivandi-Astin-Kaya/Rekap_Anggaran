@@ -50,6 +50,8 @@ Hash dibuat dengan PBKDF2-HMAC-SHA256, salt acak, dan 600.000 iterasi. Proses lo
 2. Pilih lokasi simpan. Aplikasi membuat file `.docx` atau `.xlsx` berisi ringkasan, tabel rancangan anggaran, tabel realisasi, dan total. Grafik tidak disertakan dalam ekspor untuk sementara.
 3. Dokumen Word menggunakan Times New Roman 12 pt, spasi 1,5, kertas A4 potret, tabel dan kolom berlebar tetap proporsional di dalam margin, teks panjang dibungkus, header diulang, serta baris dijaga agar tidak terpotong. File Excel memakai lebar kolom proporsional tetap, dengan teks keterangan dan kategori dibungkus.
 
+Pada **Dashboard** utama, tombol ekspor di sebelah judul membuat laporan berisi tabel **Ringkasan Kegiatan** dan **Anggaran per Kategori**. Dokumen Word dan workbook Excel mengikuti pengaturan format yang sama; kedua tabel pada workbook Excel tersusun vertikal dalam satu sheet bernama **Laporan**.
+
 Dependensi laporan dikelola Maven: Apache POI `poi-ooxml` 5.4.1 untuk DOCX/XLSX. Jalankan `mvn clean package` untuk membangun ulang aplikasi beserta dependensinya.
 
 Nilai ringkasan dihitung dari data event terpilih: **Total Pemasukan** merepresentasikan total RAB (pagu), **Total Pengeluaran** adalah total realisasi, **Sisa Anggaran** adalah RAB dikurangi realisasi, dan **Anggaran Terealisasi** adalah realisasi dibagi RAB. Skema saat ini tidak menyimpan pemasukan sebagai entitas terpisah. Format mata uang dan persentase ditulis konsisten, misalnya `Rp1.030.000` dan `98,75%`.

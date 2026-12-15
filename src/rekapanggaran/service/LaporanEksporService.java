@@ -19,6 +19,7 @@ import org.apache.poi.xwpf.usermodel.XWPFTable;
 import org.apache.poi.xwpf.usermodel.XWPFTableCell;
 import rekapanggaran.model.ItemAnggaran;
 import rekapanggaran.model.Kegiatan;
+import rekapanggaran.model.RekapRow;
 
 import java.awt.Color;
 import java.io.IOException;
@@ -36,6 +37,65 @@ public class LaporanEksporService {
     private static final int FONT_SIZE = 12;
     private static final int LEBAR_TABEL_TWIPS = 10466;
     private static final int[] LEBAR_KOLOM_EXCEL = {6, 32, 24, 11, 12, 19, 19};
+    private static final int[] LEBAR_KOLOM_DASHBOARD_KEGIATAN_TWIPS = {3400, 1400, 1900, 1900, 1866};
+    private static final int[] LEBAR_KOLOM_DASHBOARD_KATEGORI_TWIPS = {5200, 2633, 2633};
+    private static final int[] LEBAR_KOLOM_DASHBOARD_KEGIATAN_EXCEL = {36, 18, 20, 20, 20};
+    private static final int[] LEBAR_KOLOM_DASHBOARD_KATEGORI_EXCEL = {36, 22, 22};
+
+    public void eksporDashboardUtamaWord(Path tujuan, List<RekapRow> kegiatan,
+                                         List<RekapRow> jenisBiaya) throws IOException {
+        String[][] dataKegiatan = dataRingkasanKegiatan(kegiatan);
+        String[][] dataKategori = dataAnggaranKategori(jenisBiaya);
+
+        try (XWPFDocument dokumen = new XWPFDocument()) {
+            aturHalamanA4(dokumen);
+            tambahParagraf(dokumen, "Ringkasan Dashboard Utama", true);
+            tambahParagraf(dokumen, "Ringkasan Kegiatan", true);
+            buatTabelDashboardWord(dokumen, dataKegiatan, LEBAR_KOLOM_DASHBOARD_KEGIATAN_TWIPS);
+            tambahParagraf(dokumen, "Anggaran per Kategori", true);
+            buatTabelDashboardWord(dokumen, dataKategori, LEBAR_KOLOM_DASHBOARD_KATEGORI_TWIPS);
+
+            try (var output = Files.newOutputStream(tujuan)) {
+                dokumen.write(output);
+            }
+        }
+    }
+
+    public void eksporDashboardUtamaExcel(Path tujuan, List<RekapRow> kegiatan,
+                                          List<RekapRow> jenisBiaya) throws IOException {
+        String[][] dataKegiatan = dataRingkasanKegiatan(kegiatan);
+        String[][] dataKategori = dataAnggaranKategori(jenisBiaya);
+
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            CellStyle judul = buatGaya(workbook, true, false);
+            CellStyle header = buatGaya(workbook, true, true);
+            header.setWrapText(true);
+            CellStyle isi = buatGaya(workbook, false, false);
+            isi.setWrapText(true);
+            CellStyle headerTabel = gayaRataTengah(workbook, gayaDenganGaris(workbook, header));
+            CellStyle isiTabel = gayaDenganGaris(workbook, isi);
+
+            Sheet laporan = workbook.createSheet("Laporan");
+            int barisBerikutnya = buatTabelDashboardExcel(laporan, 0,
+                    "Ringkasan Kegiatan", dataKegiatan, 1, judul, headerTabel, isiTabel);
+            buatTabelDashboardExcel(laporan, barisBerikutnya,
+                    "Anggaran per Kategori", dataKategori, 1, judul, headerTabel, isiTabel);
+
+            int jumlahKolom = Math.max(LEBAR_KOLOM_DASHBOARD_KEGIATAN_EXCEL.length,
+                    LEBAR_KOLOM_DASHBOARD_KATEGORI_EXCEL.length);
+            for (int kolom = 0; kolom < jumlahKolom; kolom++) {
+                int lebarKegiatan = kolom < LEBAR_KOLOM_DASHBOARD_KEGIATAN_EXCEL.length
+                        ? LEBAR_KOLOM_DASHBOARD_KEGIATAN_EXCEL[kolom] : 0;
+                int lebarKategori = kolom < LEBAR_KOLOM_DASHBOARD_KATEGORI_EXCEL.length
+                        ? LEBAR_KOLOM_DASHBOARD_KATEGORI_EXCEL[kolom] : 0;
+                laporan.setColumnWidth(kolom, Math.max(lebarKegiatan, lebarKategori) * 256);
+            }
+
+            try (var output = Files.newOutputStream(tujuan)) {
+                workbook.write(output);
+            }
+        }
+    }
 
     public void eksporWord(Path tujuan, Kegiatan kegiatan, List<ItemAnggaran> rencana,
                            List<ItemAnggaran> realisasi) throws IOException {
@@ -119,6 +179,62 @@ public class LaporanEksporService {
                 workbook.write(output);
             }
         }
+    }
+
+    private String[][] dataRingkasanKegiatan(List<RekapRow> daftar) {
+        String[][] data = new String[daftar.size() + 1][5];
+        data[0] = new String[]{"Kegiatan", "Tanggal", "Total Rencana", "Total Realisasi", "Selisih"};
+        for (int indeks = 0; indeks < daftar.size(); indeks++) {
+            RekapRow row = daftar.get(indeks);
+            data[indeks + 1] = new String[]{
+                    teks(row.getLabel()), teks(row.getInfoTambahan()), formatRupiah(row.getTotalRencana()),
+                    formatRupiah(row.getTotalRealisasi()), formatRupiah(row.getSelisih())
+            };
+        }
+        return data;
+    }
+
+    private String[][] dataAnggaranKategori(List<RekapRow> daftar) {
+        String[][] data = new String[daftar.size() + 1][3];
+        data[0] = new String[]{"Kategori", "Rencana", "Realisasi"};
+        for (int indeks = 0; indeks < daftar.size(); indeks++) {
+            RekapRow row = daftar.get(indeks);
+            data[indeks + 1] = new String[]{
+                    teks(row.getLabel()), formatRupiah(row.getTotalRencana()), formatRupiah(row.getTotalRealisasi())
+            };
+        }
+        return data;
+    }
+
+    private void buatTabelDashboardWord(XWPFDocument dokumen, String[][] data, int[] lebarKolomTwips) {
+        XWPFTable tabel = dokumen.createTable(data.length, data[0].length);
+        aturTabel(tabel, lebarKolomTwips);
+        for (int baris = 0; baris < data.length; baris++) {
+            for (int kolom = 0; kolom < data[baris].length; kolom++) {
+                isiCell(tabel.getRow(baris).getCell(kolom), data[baris][kolom], baris == 0, false, baris == 0);
+            }
+        }
+    }
+
+    private int buatTabelDashboardExcel(Sheet sheet, int barisAwal, String judul, String[][] data,
+                                        int jarakJudulKeHeader,
+                                        CellStyle gayaJudul, CellStyle gayaHeader, CellStyle gayaIsi) {
+        Row barisJudul = sheet.createRow(barisAwal);
+        isiCell(barisJudul, 0, judul, gayaJudul);
+        sheet.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(
+                barisAwal, barisAwal, 0, data[0].length - 1));
+
+        Row barisHeader = sheet.createRow(barisAwal + jarakJudulKeHeader);
+        for (int kolom = 0; kolom < data[0].length; kolom++) {
+            isiCell(barisHeader, kolom, data[0][kolom], gayaHeader);
+        }
+        for (int indeks = 1; indeks < data.length; indeks++) {
+            Row baris = sheet.createRow(barisAwal + indeks + jarakJudulKeHeader);
+            for (int kolom = 0; kolom < data[indeks].length; kolom++) {
+                isiCell(baris, kolom, data[indeks][kolom], gayaIsi);
+            }
+        }
+        return barisAwal + data.length + 3;
     }
 
     private void aturHalamanA4(XWPFDocument dokumen) {

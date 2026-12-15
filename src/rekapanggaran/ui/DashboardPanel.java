@@ -3,10 +3,13 @@ package rekapanggaran.ui;
 import rekapanggaran.dao.RekapDAO;
 import rekapanggaran.model.RekapRow;
 import rekapanggaran.service.FormatUtil;
+import rekapanggaran.service.LaporanEksporService;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.io.File;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.SQLException;
@@ -14,9 +17,13 @@ import java.text.NumberFormat;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutionException;
 
 public class DashboardPanel extends JPanel {
     private final RekapDAO rekapDAO = new RekapDAO();
+    private final LaporanEksporService laporanEksporService = new LaporanEksporService();
+    private final JButton btnExportWord = new JButton("Export Word");
+    private final JButton btnExportExcel = new JButton("Export Excel");
 
     private final JLabel lblTotalRencana = new JLabel("Rp 0");
     private final JLabel lblTotalRealisasi = new JLabel("Rp 0");
@@ -94,7 +101,7 @@ public class DashboardPanel extends JPanel {
                 "Rekap anggaran berdasarkan kegiatan", activityScroll);
 
         DashboardContent content = new DashboardContent();
-        addSection(content, UiStyle.title("Dashboard", 26));
+        addSection(content, createDashboardHeader());
         addSection(content, cardsPanel);
         addSection(content, chartCard);
         addSection(content, middleRow);
@@ -172,6 +179,24 @@ public class DashboardPanel extends JPanel {
         return item;
     }
 
+    private JPanel createDashboardHeader() {
+        JPanel header = new JPanel(new BorderLayout(12, 0));
+        header.setOpaque(false);
+        header.add(UiStyle.title("Dashboard", 26), BorderLayout.WEST);
+
+        UiStyle.styleButton(btnExportWord, false);
+        UiStyle.styleButton(btnExportExcel, false);
+        btnExportWord.addActionListener(event -> eksporDashboardUtama(true));
+        btnExportExcel.addActionListener(event -> eksporDashboardUtama(false));
+
+        JPanel tombolEkspor = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        tombolEkspor.setOpaque(false);
+        tombolEkspor.add(btnExportWord);
+        tombolEkspor.add(btnExportExcel);
+        header.add(tombolEkspor, BorderLayout.EAST);
+        return header;
+    }
+
     private JScrollPane createTableScrollPane(JTable table, int preferredHeight) {
         JScrollPane scrollPane = new JScrollPane(table);
         scrollPane.setBorder(null);
@@ -187,6 +212,63 @@ public class DashboardPanel extends JPanel {
         table.getTableHeader().setPreferredSize(new Dimension(table.getTableHeader().getPreferredSize().width, 30));
         table.getTableHeader().setFont(table.getTableHeader().getFont().deriveFont(Font.BOLD, 10f));
         table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
+    }
+
+    private void eksporDashboardUtama(boolean word) {
+        String extension = word ? ".docx" : ".xlsx";
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Simpan Laporan " + (word ? "Word" : "Excel"));
+        chooser.setSelectedFile(new File("ringkasan-dashboard-utama" + extension));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+
+        File file = chooser.getSelectedFile();
+        if (!file.getName().toLowerCase(Locale.ROOT).endsWith(extension)) {
+            file = new File(file.getParentFile(), file.getName() + extension);
+        }
+        if (file.exists() && JOptionPane.showConfirmDialog(this,
+                "File sudah ada. Apakah ingin menggantinya?", "Konfirmasi Simpan",
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        File tujuan = file;
+        List<RekapRow> kegiatan = List.copyOf(listKegiatan);
+        List<RekapRow> jenisBiaya = List.copyOf(listJenisBiaya);
+        btnExportWord.setEnabled(false);
+        btnExportExcel.setEnabled(false);
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                if (word) {
+                    laporanEksporService.eksporDashboardUtamaWord(tujuan.toPath(), kegiatan, jenisBiaya);
+                } else {
+                    laporanEksporService.eksporDashboardUtamaExcel(tujuan.toPath(), kegiatan, jenisBiaya);
+                }
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                btnExportWord.setEnabled(true);
+                btnExportExcel.setEnabled(true);
+                try {
+                    get();
+                    JOptionPane.showMessageDialog(DashboardPanel.this,
+                            "Laporan berhasil disimpan:\n" + tujuan.getAbsolutePath(),
+                            "Ekspor Berhasil", JOptionPane.INFORMATION_MESSAGE);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    JOptionPane.showMessageDialog(DashboardPanel.this, "Proses ekspor terhenti.",
+                            "Ekspor Gagal", JOptionPane.ERROR_MESSAGE);
+                } catch (ExecutionException ex) {
+                    Throwable penyebab = ex.getCause();
+                    String pesan = penyebab instanceof IOException
+                            ? penyebab.getMessage() : "Terjadi kesalahan saat membuat laporan.";
+                    JOptionPane.showMessageDialog(DashboardPanel.this, pesan,
+                            "Ekspor Gagal", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
     }
 
     private void addSection(JPanel content, JComponent section) {
