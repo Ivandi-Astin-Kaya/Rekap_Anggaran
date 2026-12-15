@@ -52,8 +52,7 @@ CREATE TABLE IF NOT EXISTS rencana_anggaran (
     keterangan TEXT NULL,
     CONSTRAINT fk_rencana_kegiatan
         FOREIGN KEY (kegiatan_id) REFERENCES kegiatan(id)
-        ON UPDATE CASCADE
-        ON DELETE CASCADE
+        ON DELETE RESTRICT
 );
 
 -- Tabel 3: Realisasi Anggaran Biaya
@@ -70,6 +69,5 @@ CREATE TABLE IF NOT EXISTS realisasi_anggaran (
     bukti_foto_path VARCHAR(500) NULL,
     CONSTRAINT fk_realisasi_kegiatan
         FOREIGN KEY (kegiatan_id) REFERENCES kegiatan(id)
-        ON UPDATE CASCADE
-        ON DELETE CASCADE
+        ON DELETE RESTRICT
 );

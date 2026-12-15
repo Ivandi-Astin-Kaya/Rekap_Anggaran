@@ -5,74 +5,69 @@ sessionId: session-261206-002825-1xfm
 # Requirements
 
 ### Tujuan
-Tambahkan tanggal transaksi serta pemilihan, penyimpanan, dan penampilan foto bukti pada CRUD realisasi anggaran dengan tetap kompatibel terhadap data yang sudah ada.
+Lindungi data keuangan terkait kegiatan dengan mencegah penghapusan kegiatan yang masih memiliki item RAB atau realisasi, serta berikan informasi jumlah item yang terkait.
 
 ### Perilaku yang diharapkan
-- Form Realisasi menerima `tanggal_transaksi` dengan format tanggal yang jelas, mengisinya dengan tanggal hari ini untuk entri baru, dan memuat nilainya saat baris diedit.
-- Tabel Realisasi menampilkan tanggal transaksi pada setiap baris.
-- Pengguna dapat memilih foto bukti nota/kuitansi; aplikasi menyalin file ke folder bukti yang dikelola aplikasi dan menyimpan path salinan pada `bukti_foto_path`.
-- Tabel Realisasi menyediakan tombol lihat foto per baris; klik membuka pratinjau gambar. Baris tanpa foto atau dengan file yang hilang menampilkan status yang informatif tanpa menggagalkan layar.
-- Saat mengedit, foto yang sudah tersimpan tetap dipertahankan jika pengguna tidak memilih pengganti.
-- Query `RealisasiDAO` menyebut nama kolom secara eksplisit untuk baca, tambah, dan ubah; seluruh nilai tetap memakai `PreparedStatement`.
+- Sebelum penghapusan, hitung jumlah baris pada `rencana_anggaran` dan `realisasi_anggaran` untuk kegiatan yang dipilih.
+- Jika salah satu jumlah lebih dari nol, batalkan penghapusan dan tampilkan pesan yang menyebut jumlah item RAB dan realisasi secara terpisah.
+- Jika kedua jumlah nol, tampilkan konfirmasi yang menyertakan kedua jumlah dan jelaskan bahwa kegiatan saja yang akan dihapus.
+- Jika `DELETE` tetap ditolak foreign key karena ada data yang masuk setelah pemeriksaan awal, tampilkan pesan ramah bahwa kegiatan masih memiliki data anggaran dan belum dapat dihapus.
+- Seluruh query nilai kegiatan tetap menggunakan JDBC `PreparedStatement`.
 
-### Batasan dan pelestarian data
-- Database pengguna sudah memiliki `tanggal_transaksi` yang terisi dari `kegiatan.tanggal_kegiatan`; jangan menimpa atau menghitung ulang nilai historis tersebut.
-- `bukti_foto_path` boleh `NULL`; tidak ada backfill atau penghapusan data/berkas lama secara otomatis.
-- `data/schema.sql` hanya diselaraskan untuk instalasi baru; implementasi tidak menjalankan migrasi destruktif pada database aktual.
+### Batasan
+- Gunakan kebijakan hard-delete hanya untuk kegiatan tanpa item anak; fitur arsip/soft delete tidak termasuk dalam lingkup ini.
+- Database aktual pengguna telah diubah ke `ON DELETE RESTRICT` untuk `fk_rencana_kegiatan` dan `fk_realisasi_kegiatan`; jangan menjalankan migrasi atau menghapus data pada database tersebut.
+- Selaraskan `data/schema.sql` agar instalasi baru juga memakai `ON DELETE RESTRICT` tanpa `ON UPDATE CASCADE` untuk kedua foreign key anak tersebut.
 
 # Technical Design
 
 ### Implementasi saat ini
-Aplikasi menggunakan Java 17, Swing, JDBC, dan MySQL Connector/J. `ItemAnggaran.java` adalah model bersama untuk rancangan dan realisasi; `AnggaranService.validasiItemAnggaran()` memvalidasi nilai item umum. `RealisasiDAO.java` sudah memakai `PreparedStatement` dan daftar kolom eksplisit, tetapi belum mengambil atau menyimpan tanggal transaksi maupun path foto. Form, tabel, pemilihan baris, serta aksi CRUD realisasi berada pada inner class `AnggaranSubTab` di `DetailAnggaranPanel.java`. `data/schema.sql` belum mencerminkan dua kolom yang sudah ditambahkan pada database aktual.
+Aplikasi memakai Java 17, Swing, JDBC, dan MySQL Connector/J. `KegiatanPanel.hapusKegiatan()` saat ini menampilkan konfirmasi yang mengatakan RAB dan realisasi ikut terhapus, lalu memanggil `KegiatanDAO.delete()` langsung. `KegiatanDAO` belum memiliki query hitung item. Database aktual sudah memakai `RESTRICT` menurut pengguna, tetapi `data/schema.sql` masih mendefinisikan `ON DELETE CASCADE` untuk `fk_rencana_kegiatan` dan `fk_realisasi_kegiatan`. `PeriodePanel.hapusPeriode()` merupakan pola lokal untuk memetakan MySQL error `1451` atau SQLState `23000` menjadi pesan yang mudah dipahami.
 
-### Keputusan desain dan kontrak
-- Pertahankan model bersama `ItemAnggaran` dan tambahkan `LocalDate tanggalTransaksi` serta `String buktiFotoPath` sebagai properti opsional yang dipakai khusus realisasi.
-- Perluas `AnggaranService` untuk memvalidasi tanggal transaksi, memeriksa/mengolah file gambar, dan menyalin bukti ke `data/bukti-realisasi` dengan nama unik. Simpan lokasi relatif hasil salinan di `bukti_foto_path`; UI tetap memakai `RealisasiDAO` untuk operasi database.
-- Pada update, path bukti lama dipertahankan jika tidak ada foto baru yang dipilih. Jika salinan baru sudah dibuat tetapi operasi database gagal, hapus salinan baru tersebut; jangan menghapus file lama sebelum update berhasil.
-- Tabel hanya menambahkan aksi “Lihat Foto” untuk baris Realisasi; tombol membuka pratinjau gambar berskala dan menangani path kosong/file hilang dengan pesan yang jelas.
-- Perbarui `RealisasiDAO.findByKegiatan`, `insert`, dan `update` agar menyebut `tanggal_transaksi` dan `bukti_foto_path` secara eksplisit serta memetakan DATE ke/dari `LocalDate`. Kolom data lama tetap dipertahankan; operasi delete tetap tidak menghapus foto otomatis.
-- Selaraskan definisi tabel realisasi pada `data/schema.sql` untuk instalasi baru dan dokumentasikan bahwa backup perlu mencakup folder bukti. Tidak menjalankan perubahan skema pada database yang sudah dimigrasikan.
+### Keputusan desain dan alur
+- Tambahkan metode pada `KegiatanDAO` yang memakai satu query `PreparedStatement` dengan subquery `COUNT(*)` terpisah untuk RAB dan realisasi, dan mengembalikan pasangan jumlah yang dapat ditampilkan UI.
+- Ubah `KegiatanPanel.hapusKegiatan()` agar memeriksa jumlah sebelum konfirmasi. Jika ada item, tampilkan jumlah masing-masing dan hentikan proses; jika nol, minta konfirmasi dengan jumlah nol dan lanjutkan penghapusan kegiatan saja.
+- Pertahankan `ON DELETE RESTRICT` sebagai perlindungan database terhadap item yang ditambahkan setelah pemeriksaan. Tangani error code `1451` atau SQLState `23000` pada operasi hapus dengan pesan yang jelas; error SQL lain tetap menggunakan jalur error database umum.
+- Ubah kedua constraint child-to-parent pada `data/schema.sql` menjadi `ON DELETE RESTRICT` dan hilangkan `ON UPDATE CASCADE` yang tidak diperlukan untuk ID auto-increment. Jangan jalankan perubahan skema pada database aktual yang sudah diperbarui.
 
 ### Berkas yang terlibat
-- Ubah: `src/rekapanggaran/model/ItemAnggaran.java`, `src/rekapanggaran/service/AnggaranService.java`, `src/rekapanggaran/dao/RealisasiDAO.java`, `src/rekapanggaran/ui/DetailAnggaranPanel.java`, `data/schema.sql`, dan `README.md`.
+- Ubah: `src/rekapanggaran/dao/KegiatanDAO.java`, `src/rekapanggaran/ui/KegiatanPanel.java`, dan `data/schema.sql`.
 
 ### Alur komponen
 ```mermaid
 graph LR
-DetailAnggaranPanel --> AnggaranService
-DetailAnggaranPanel --> RealisasiDAO
-AnggaranService --> BuktiFolder
-RealisasiDAO --> MySQL
-DetailAnggaranPanel --> ImagePreview
+KegiatanPanel --> KegiatanDAO
+KegiatanDAO --> MySQL
+KegiatanPanel --> UserMessage
+MySQL -->|RESTRICT| KegiatanDAO
 ```
 
 ### Risiko dan mitigasi
-- Path relatif bergantung pada lokasi kerja aplikasi; resolusikan terhadap direktori data aplikasi secara konsisten dan jelaskan bahwa folder bukti harus ikut dicadangkan bersama database.
-- Data lama boleh memiliki `bukti_foto_path` kosong; jangan menganggap semua baris mempunyai gambar atau mencoba membuka path kosong.
-- Batasi pemilihan ke format gambar yang dapat dibaca runtime dan tampilkan kegagalan baca/salin secara ramah tanpa menghilangkan data realisasi.
+- Hitungan dapat berubah antara pemeriksaan dan `DELETE`; FK `RESTRICT` tetap menjadi perlindungan atomik terakhir dan kegagalannya dipetakan ke pesan ramah.
+- `SQLState 23000` dapat menandai beberapa pelanggaran integritas; konversi ke pesan spesifik hanya dilakukan pada operasi hapus kegiatan, dan error lainnya tetap ditampilkan sebagai kegagalan database umum.
+- `CREATE TABLE IF NOT EXISTS` tidak mengubah constraint database lama; dokumentasikan bahwa perubahan skema di sini berlaku untuk instalasi baru dan database pengguna tidak dimigrasikan otomatis.
 
 # Testing
 
 ### Validasi yang direncanakan
-- Kompilasi dengan Java 17 dan periksa bahwa operasi baca/tambah/ubah realisasi menyertakan daftar kolom eksplisit serta binding parameter yang sesuai.
-- Uji validasi tanggal transaksi valid, kosong, dan format tidak valid; pastikan validasi item rancangan yang sudah ada tidak berubah.
-- Dengan database uji, verifikasi bahwa baris lama tetap menampilkan tanggal backfill-nya, `bukti_foto_path` null dapat dibaca, dan tambah/ubah menyimpan tanggal serta path yang benar.
-- Verifikasi pemilihan foto menyalin file ke folder bukti, kegagalan simpan membersihkan salinan baru, update tanpa foto baru mempertahankan path lama, dan tombol tabel membuka pratinjau.
-- Uji kasus path kosong, file sudah hilang/tidak dapat dibaca, serta format bukan gambar; jangan menjalankan operasi perubahan data pada database pengguna.
+- Kompilasi source dengan Java 17 dan periksa binding parameter query hitung serta definisi kedua constraint pada `data/schema.sql`.
+- Pada database uji, pastikan hitungan nol ketika tidak ada anak dan nilai RAB/realisasi yang benar ketika hanya satu atau keduanya memiliki baris.
+- Pastikan UI memblokir penghapusan ketika ada item dan pesannya menyertakan dua jumlah; saat keduanya nol, konfirmasi menampilkan jumlah sebelum menghapus hanya kegiatan.
+- Simulasikan/validasi SQLState `23000` atau kode `1451` ketika delete dibatasi dan pastikan pesan ramah ditampilkan; jangan menjalankan penghapusan uji pada database pengguna.
 
 # Delivery Steps
 
-### ✓ Step 1: Tambahkan properti realisasi, validasi service, dan persistensi JDBC
-Model dan lapisan data realisasi membaca/menyimpan tanggal transaksi serta path bukti secara eksplisit tanpa mengubah data historis.
-- Tambahkan `tanggalTransaksi` dan `buktiFotoPath` pada `ItemAnggaran`; gunakan hanya untuk jalur realisasi.
-- Perluas `AnggaranService` untuk validasi tanggal, pemilihan jenis gambar yang didukung, dan penyalinan ke folder `data/bukti-realisasi` dengan nama file unik.
-- Ubah query `RealisasiDAO` pada `findByKegiatan`, `insert`, dan `update` untuk memilih/menulis nama kolom secara eksplisit dan memetakan `DATE` ke `LocalDate`.
-- Selaraskan `data/schema.sql` untuk instalasi baru dan dokumentasikan kebutuhan mencadangkan folder bukti di `README.md`; jangan jalankan migrasi pada database aktual.
-- Uji validasi tanggal dan binding query menggunakan Java 17 serta database uji.
+### ✓ Step 1: Tambahkan hitungan item dan constraint protektif
+DAO dapat mengembalikan jumlah RAB dan realisasi per kegiatan, sementara skema instalasi baru menolak penghapusan parent yang masih direferensikan.
+- Tambahkan metode hitung di `KegiatanDAO` yang memakai `PreparedStatement` dan mengembalikan jumlah RAB serta realisasi dalam satu hasil.
+- Perbarui `fk_rencana_kegiatan` dan `fk_realisasi_kegiatan` dalam `data/schema.sql` ke `ON DELETE RESTRICT`, tanpa `ON UPDATE CASCADE`.
+- Pastikan tidak ada migrasi otomatis atau perubahan yang dijalankan pada database aktual pengguna.
+- Verifikasi query hitung untuk data kosong dan kombinasi jumlah item di database uji, serta tinjau definisi constraint.
 
-### ✓ Step 2: Tambahkan input tanggal, pemilihan foto, dan aksi lihat foto pada UI
-Tab Realisasi dapat membuat/mengubah tanggal transaksi dan menampilkan pratinjau bukti dari setiap baris.
-- Pada `DetailAnggaranPanel.AnggaranSubTab`, tampilkan field tanggal transaksi dengan tanggal hari ini sebagai default untuk entri baru dan isi kembali saat baris dipilih; tambahkan tanggal sebagai kolom tabel Realisasi.
-- Tambahkan pemilih gambar dan tampilan nama/path pada form Realisasi; ketika menyimpan foto baru, salin melalui `AnggaranService`, simpan path lewat `RealisasiDAO`, dan pertahankan bukti lama jika tidak diganti.
-- Tambahkan kolom aksi “Lihat Foto” per baris Realisasi yang membuka pratinjau berskala; tangani bukti kosong, file hilang, dan kegagalan pemuatan dengan pesan/status yang jelas.
-- Pastikan tab Rencana tidak menampilkan atau mengirim properti realisasi; verifikasi alur tambah, edit, reset, dan buka pratinjau serta regresi CRUD rancangan.
+### ✓ Step 2: Terapkan alur hapus aman dan pesan constraint yang jelas
+UI menolak penghapusan kegiatan yang masih memiliki RAB/realisasi dan hanya meminta konfirmasi untuk kegiatan tanpa item terkait.
+- Perbarui `KegiatanPanel.hapusKegiatan()` untuk mengambil kedua jumlah sebelum menampilkan dialog.
+- Saat item masih ada, tampilkan jumlah RAB dan realisasi lalu hentikan proses tanpa memanggil `delete`.
+- Saat tidak ada item, tampilkan konfirmasi berisi jumlah nol dan hapus kegiatan hanya setelah pengguna menyetujui.
+- Tangani error code `1451` atau SQLState `23000` di operasi hapus untuk kondisi perubahan bersamaan; pertahankan pesan umum untuk error database lain.
+- Verifikasi kompilasi Java 17 dan skenario UI/database tanpa menghapus data dari database pengguna.

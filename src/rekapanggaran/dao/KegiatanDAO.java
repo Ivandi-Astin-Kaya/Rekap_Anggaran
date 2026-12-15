@@ -9,6 +9,8 @@ import java.util.List;
 
 public class KegiatanDAO {
 
+    public record JumlahItemTerkait(int rencana, int realisasi) { }
+
     public List<Kegiatan> findAll(String keyword, Integer periodeId) throws SQLException {
         List<Kegiatan> list = new ArrayList<>();
         String sql = "SELECT kg.id, kg.periode_id, kg.nama_kegiatan, kg.tanggal_kegiatan, kg.keterangan, " +
@@ -82,5 +84,23 @@ public class KegiatanDAO {
             ps.setInt(1, id);
             ps.executeUpdate();
         }
+    }
+
+    public JumlahItemTerkait hitungItemTerkait(int kegiatanId) throws SQLException {
+        String sql = "SELECT " +
+                "(SELECT COUNT(*) FROM rencana_anggaran WHERE kegiatan_id = ?) AS jumlah_rencana, " +
+                "(SELECT COUNT(*) FROM realisasi_anggaran WHERE kegiatan_id = ?) AS jumlah_realisasi";
+        try (Connection conn = DatabaseConfig.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, kegiatanId);
+            ps.setInt(2, kegiatanId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return new JumlahItemTerkait(rs.getInt("jumlah_rencana"),
+                            rs.getInt("jumlah_realisasi"));
+                }
+            }
+        }
+        return new JumlahItemTerkait(0, 0);
     }
 }

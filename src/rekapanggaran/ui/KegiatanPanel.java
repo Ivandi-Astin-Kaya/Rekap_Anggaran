@@ -360,21 +360,49 @@ public class KegiatanPanel extends JPanel {
                     "Peringatan", JOptionPane.WARNING_MESSAGE);
             return;
         }
+        int kegiatanId = selectedId;
+        KegiatanDAO.JumlahItemTerkait jumlah;
+        try {
+            jumlah = kegiatanDAO.hitungItemTerkait(kegiatanId);
+        } catch (SQLException ex) {
+            JOptionPane.showMessageDialog(this, "Gagal memeriksa item anggaran kegiatan: " + ex.getMessage(),
+                    "Error Database", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        if (jumlah.rencana() > 0 || jumlah.realisasi() > 0) {
+            JOptionPane.showMessageDialog(this,
+                    "Kegiatan tidak dapat dihapus karena masih memiliki item anggaran.\n" +
+                            "Jumlah item RAB: " + jumlah.rencana() + "\n" +
+                            "Jumlah item realisasi: " + jumlah.realisasi() + "\n" +
+                            "Hapus item terkait terlebih dahulu jika memang ingin menghapus kegiatan.",
+                    "Kegiatan Masih Memiliki Anggaran", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
         int confirm = JOptionPane.showConfirmDialog(
                 this,
-                "Yakin ingin menghapus kegiatan ini?\nSeluruh item RAB dan Realisasi di dalamnya juga akan ikut terhapus.",
+                "Jumlah item RAB: 0\nJumlah item realisasi: 0\n" +
+                        "Hanya kegiatan ini yang akan dihapus. Lanjutkan?",
                 "Konfirmasi Hapus Kegiatan",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE
         );
-        if (confirm == JOptionPane.YES_OPTION) {
-            try {
-                kegiatanDAO.delete(selectedId);
-                resetForm();
-                loadData();
-                onDataChanged.run();
-                JOptionPane.showMessageDialog(this, "Kegiatan berhasil dihapus.");
-            } catch (SQLException ex) {
+        if (confirm != JOptionPane.YES_OPTION) return;
+
+        try {
+            kegiatanDAO.delete(kegiatanId);
+            resetForm();
+            loadData();
+            onDataChanged.run();
+            JOptionPane.showMessageDialog(this, "Kegiatan berhasil dihapus.");
+        } catch (SQLException ex) {
+            if (ex.getErrorCode() == 1451 || "23000".equals(ex.getSQLState())) {
+                JOptionPane.showMessageDialog(this,
+                        "Kegiatan tidak dapat dihapus karena masih memiliki data anggaran. " +
+                                "Periksa kembali item RAB dan realisasi yang terkait.",
+                        "Kegiatan Masih Memiliki Anggaran", JOptionPane.WARNING_MESSAGE);
+            } else {
                 JOptionPane.showMessageDialog(this, "Gagal menghapus kegiatan: " + ex.getMessage(),
                         "Error Database", JOptionPane.ERROR_MESSAGE);
             }
