@@ -38,6 +38,8 @@ public class DashboardPanel extends JPanel {
 
     private List<RekapRow> listKegiatan = Collections.emptyList();
     private List<RekapRow> listJenisBiaya = Collections.emptyList();
+    private Integer periodeId;
+    private String namaPeriode;
 
     public DashboardPanel() {
         setLayout(new BorderLayout());
@@ -216,9 +218,10 @@ public class DashboardPanel extends JPanel {
 
     private void eksporDashboardUtama(boolean word) {
         String extension = word ? ".docx" : ".xlsx";
+        String periodeLaporan = namaPeriode;
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Simpan Laporan " + (word ? "Word" : "Excel"));
-        chooser.setSelectedFile(new File("ringkasan-dashboard-utama" + extension));
+        chooser.setSelectedFile(new File(LaporanEksporService.namaFileLaporanPeriode(periodeLaporan) + extension));
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
 
         File file = chooser.getSelectedFile();
@@ -240,9 +243,11 @@ public class DashboardPanel extends JPanel {
             @Override
             protected Void doInBackground() throws Exception {
                 if (word) {
-                    laporanEksporService.eksporDashboardUtamaWord(tujuan.toPath(), kegiatan, jenisBiaya);
+                    laporanEksporService.eksporDashboardUtamaWord(tujuan.toPath(), kegiatan, jenisBiaya,
+                            periodeLaporan);
                 } else {
-                    laporanEksporService.eksporDashboardUtamaExcel(tujuan.toPath(), kegiatan, jenisBiaya);
+                    laporanEksporService.eksporDashboardUtamaExcel(tujuan.toPath(), kegiatan, jenisBiaya,
+                            periodeLaporan);
                 }
                 return null;
             }
@@ -278,15 +283,24 @@ public class DashboardPanel extends JPanel {
         content.add(Box.createVerticalStrut(12));
     }
 
+    public void setPeriodeId(Integer periodeId) {
+        this.periodeId = periodeId;
+    }
+
+    public void setNamaPeriode(String namaPeriode) {
+        this.namaPeriode = namaPeriode;
+    }
+
     public void refreshData() {
         try {
-            BigDecimal[] gabungan = rekapDAO.getRekapSemuaBiayaGabungan();
+            int periodeTerpilih = periodeId == null ? -1 : periodeId;
+            BigDecimal[] gabungan = rekapDAO.getRekapSemuaBiayaGabungan(periodeTerpilih);
             lblTotalRencana.setText(FormatUtil.formatRupiah(gabungan[0]));
             lblTotalRealisasi.setText(FormatUtil.formatRupiah(gabungan[1]));
             lblPersentaseRealisasi.setText(formatPersentaseRealisasi(gabungan[1], gabungan[0]));
             lblTotalSelisih.setText(FormatUtil.formatRupiah(gabungan[2]));
 
-            listKegiatan = rekapDAO.getRekapBerdasarkanKegiatan();
+            listKegiatan = rekapDAO.getRekapBerdasarkanKegiatan(periodeTerpilih);
             modelKegiatan.setRowCount(0);
             for (RekapRow row : listKegiatan) {
                 modelKegiatan.addRow(new Object[]{
@@ -298,7 +312,7 @@ public class DashboardPanel extends JPanel {
                 });
             }
 
-            listJenisBiaya = rekapDAO.getRekapBerdasarkanJenisBiaya();
+            listJenisBiaya = rekapDAO.getRekapBerdasarkanJenisBiaya(periodeTerpilih);
             pieChartPanel.setData(listKegiatan);
             modelJenisBiaya.setRowCount(0);
             for (RekapRow row : listJenisBiaya) {
@@ -311,6 +325,16 @@ public class DashboardPanel extends JPanel {
 
             grafikPanel.setData(listKegiatan, "");
         } catch (SQLException e) {
+            listKegiatan = Collections.emptyList();
+            listJenisBiaya = Collections.emptyList();
+            modelKegiatan.setRowCount(0);
+            modelJenisBiaya.setRowCount(0);
+            lblTotalRencana.setText(FormatUtil.formatRupiah(BigDecimal.ZERO));
+            lblTotalRealisasi.setText(FormatUtil.formatRupiah(BigDecimal.ZERO));
+            lblPersentaseRealisasi.setText(formatPersentaseRealisasi(BigDecimal.ZERO, BigDecimal.ZERO));
+            lblTotalSelisih.setText(FormatUtil.formatRupiah(BigDecimal.ZERO));
+            pieChartPanel.setData(listKegiatan);
+            grafikPanel.setData(listKegiatan, "");
             JOptionPane.showMessageDialog(this, "Gagal memuat data dashboard: " + e.getMessage(),
                     "Error Database", JOptionPane.ERROR_MESSAGE);
         }

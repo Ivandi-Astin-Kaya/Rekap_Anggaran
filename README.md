@@ -4,7 +4,7 @@ Aplikasi desktop berbasis **Java Swing**, **JDBC**, dan **MySQL** untuk membantu
 
 ## Struktur Folder
 - `config/db.properties` : Pengaturan koneksi database MySQL (jalur relatif).
-- `data/schema.sql` : Skrip pembuatan database `db_rekap_anggaran` beserta tabel akun, kegiatan, RAB, dan realisasi.
+- `data/schema.sql` : Skrip pembuatan database `db_rekap_anggaran` beserta tabel akun, periode, kegiatan, RAB, dan realisasi untuk instalasi baru.
 - `src/rekapanggaran/` : Kode sumber Java (Main, Config, Model, DAO, Service, dan UI Swing).
 - `pom.xml` : Konfigurasi Maven untuk MySQL, ekspor DOCX/XLSX (Apache POI), dan packaging executable `.jar`.
 
@@ -18,6 +18,18 @@ Aplikasi desktop berbasis **Java Swing**, **JDBC**, dan **MySQL** untuk membantu
    java -jar target/RekapAnggaran.jar
    ```
    *(Pastikan folder `config/` berada di direktori yang sama saat menjalankan `java -jar RekapAnggaran.jar` agar pengaturan koneksi terbaca).*
+
+## Periode Organisasi dan Database yang Sudah Ada
+
+Skema instalasi baru membuat master `periode` dan mewajibkan `kegiatan.periode_id` dengan foreign key `ON DELETE RESTRICT`. Menjalankan ulang `data/schema.sql` pada database yang telah memiliki tabel tidak mengubah struktur tabel lama karena menggunakan `CREATE TABLE IF NOT EXISTS`.
+
+Jika database Anda sudah mempunyai tabel `periode` dan relasi `kegiatan.periode_id`, pertahankan struktur serta nilai ID yang ada; jangan menghapus tabel, membuat ulang periode, atau mengisi ulang relasi kegiatan. Jika database masih memakai skema lama tanpa periode, `schema.sql` tidak melakukan migrasi atau backfill otomatis. Cadangkan database dan tentukan pemetaan setiap kegiatan ke periode yang benar secara eksplisit sebelum menambahkan kolom `NOT NULL` dan foreign key; jangan menetapkan periode berdasarkan tebakan.
+
+## Mengelola dan Memilih Periode
+
+Bendahara dapat menambah, mengubah, dan menghapus periode dari halaman **Periode**. Pemilih di bagian atas frame utama memilih periode aktif yang mencakup tanggal hari ini saat aplikasi dibuka; semua periode, termasuk yang nonaktif, tetap dapat dipilih untuk meninjau histori. Pilihan yang sama memfilter Dashboard, daftar kegiatan, sidebar event, dan ekspor Word/Excel.
+
+Kegiatan baru hanya dapat menggunakan periode aktif. Saat kegiatan lama diedit, periode yang sudah terhubung tetap dipilih, termasuk jika periodenya nonaktif; tanggal kegiatan tidak dibatasi oleh rentang tanggal periode. Student dapat memakai pemilih periode dan melihat Dashboard serta dashboard event, tetapi tidak mendapat akses ke halaman CRUD periode.
 
 ## Login dan Akun Pengguna
 

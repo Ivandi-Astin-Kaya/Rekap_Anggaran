@@ -2,6 +2,7 @@ package rekapanggaran.ui;
 
 import rekapanggaran.dao.KegiatanDAO;
 import rekapanggaran.model.Kegiatan;
+import rekapanggaran.model.Periode;
 import rekapanggaran.service.AnggaranService;
 import rekapanggaran.service.FormatUtil;
 
@@ -23,6 +24,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 public class KegiatanPanel extends JPanel {
@@ -33,11 +35,14 @@ public class KegiatanPanel extends JPanel {
     private final JTextField txtTanggal = new JTextField(LocalDate.now().toString(), 12);
     private final JTextField txtKeterangan = new JTextField(28);
     private final JTextField txtCari = new JTextField(22);
+    private final JTextField txtPeriode = new JTextField(22);
 
     private final DefaultTableModel tableModel;
     private final JTable table;
     private List<Kegiatan> currentList = new ArrayList<>();
     private Integer selectedId = null;
+    private Integer periodeId;
+    private Periode selectedPeriode;
     private Runnable onDataChanged = () -> { };
 
     public KegiatanPanel(Consumer<Kegiatan> onOpenDetail) {
@@ -73,8 +78,14 @@ public class KegiatanPanel extends JPanel {
         formPanel.add(datePanel, gbc);
 
         gbc.gridx = 0; gbc.gridy = 1; gbc.weightx = 0; gbc.gridwidth = 1;
+        formPanel.add(new JLabel("Periode:"), gbc);
+        gbc.gridx = 1; gbc.weightx = 0.6;
+        txtPeriode.setEditable(false);
+        txtPeriode.setPreferredSize(new Dimension(220, txtPeriode.getPreferredSize().height));
+        formPanel.add(txtPeriode, gbc);
+        gbc.gridx = 2; gbc.weightx = 0; gbc.gridwidth = 1;
         formPanel.add(new JLabel("Keterangan:"), gbc);
-        gbc.gridx = 1; gbc.gridwidth = 3; gbc.weightx = 1.0;
+        gbc.gridx = 3; gbc.gridwidth = 1; gbc.weightx = 1.0;
         formPanel.add(txtKeterangan, gbc);
 
         JPanel btnPanel = new JPanel(new BorderLayout());
@@ -204,6 +215,7 @@ public class KegiatanPanel extends JPanel {
                 }
             }
         });
+        loadData();
     }
 
     public void setOnDataChanged(Runnable onDataChanged) {
@@ -215,11 +227,24 @@ public class KegiatanPanel extends JPanel {
         txtNama.requestFocusInWindow();
     }
 
+    public void setPeriode(Periode periode) {
+        Integer periodeId = periode == null ? null : periode.getId();
+        boolean berubah = !Objects.equals(this.periodeId, periodeId);
+        this.selectedPeriode = periode;
+        this.periodeId = periodeId;
+        txtPeriode.setText(formatPeriode(periode));
+        if (berubah) {
+            selectedId = null;
+            bersihkanFieldForm();
+        }
+        if (berubah) loadData();
+    }
+
     public void loadData() {
         try {
             Integer idTerpilih = selectedId;
             table.clearSelection();
-            currentList = kegiatanDAO.findAll(txtCari.getText());
+            currentList = kegiatanDAO.findAll(txtCari.getText(), periodeId);
             tableModel.setRowCount(0);
             int no = 1;
             for (Kegiatan k : currentList) {
@@ -234,14 +259,17 @@ public class KegiatanPanel extends JPanel {
                 });
             }
             updateNamaKegiatanColumnWidth();
+            boolean kegiatanTerpilihDitemukan = idTerpilih == null;
             if (idTerpilih != null) {
                 for (int i = 0; i < currentList.size(); i++) {
                     if (currentList.get(i).getId() == idTerpilih) {
                         table.setRowSelectionInterval(i, i);
+                        kegiatanTerpilihDitemukan = true;
                         break;
                     }
                 }
             }
+            if (!kegiatanTerpilihDitemukan) resetForm();
         } catch (SQLException e) {
             JOptionPane.showMessageDialog(this, "Gagal memuat data kegiatan: " + e.getMessage(),
                     "Error Database", JOptionPane.ERROR_MESSAGE);
@@ -287,6 +315,8 @@ public class KegiatanPanel extends JPanel {
             Kegiatan k = AnggaranService.validasiKegiatan(
                     txtNama.getText(), txtTanggal.getText(), txtKeterangan.getText()
             );
+            Periode periodeTerpilih = getPeriodeTerpilih();
+            k.setPeriodeId(periodeTerpilih.getId());
             kegiatanDAO.insert(k);
             resetForm();
             loadData();
@@ -309,6 +339,8 @@ public class KegiatanPanel extends JPanel {
             Kegiatan k = AnggaranService.validasiKegiatan(
                     txtNama.getText(), txtTanggal.getText(), txtKeterangan.getText()
             );
+            Periode periodeTerpilih = getPeriodeTerpilih();
+            k.setPeriodeId(periodeTerpilih.getId());
             k.setId(selectedId);
             kegiatanDAO.update(k);
             resetForm();
@@ -365,10 +397,27 @@ public class KegiatanPanel extends JPanel {
 
     private void resetForm() {
         selectedId = null;
+        bersihkanFieldForm();
+    }
+
+    private void bersihkanFieldForm() {
         txtNama.setText("");
         txtTanggal.setText(LocalDate.now().toString());
         txtKeterangan.setText("");
         table.clearSelection();
+    }
+
+    private Periode getPeriodeTerpilih() {
+        if (selectedPeriode == null) {
+            throw new IllegalArgumentException("Pilih periode tampilan pada bagian atas sebelum menyimpan kegiatan.");
+        }
+        return selectedPeriode;
+    }
+
+    private String formatPeriode(Periode periode) {
+        if (periode == null) return "Tidak ada periode tersedia";
+        return periode.getNamaPeriode() + " (" + periode.getKodePeriode() + ")"
+                + (periode.isStatusAktif() ? "" : " — Nonaktif");
     }
 
     private static class CalendarDialog extends JDialog {

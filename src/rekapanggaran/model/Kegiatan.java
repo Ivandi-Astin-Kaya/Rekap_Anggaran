@@ -8,6 +8,7 @@ public class Kegiatan {
     private String namaKegiatan;
     private LocalDate tanggalKegiatan;
     private String keterangan;
+    private int periodeId;
     private BigDecimal totalRencana = BigDecimal.ZERO;
     private BigDecimal totalRealisasi = BigDecimal.ZERO;
 
@@ -51,6 +52,14 @@ public class Kegiatan {
 
     public void setKeterangan(String keterangan) {
         this.keterangan = keterangan;
+    }
+
+    public int getPeriodeId() {
+        return periodeId;
+    }
+
+    public void setPeriodeId(int periodeId) {
+        this.periodeId = periodeId;
     }
 
     public BigDecimal getTotalRencana() {

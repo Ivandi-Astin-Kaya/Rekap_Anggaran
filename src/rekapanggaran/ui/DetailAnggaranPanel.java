@@ -43,6 +43,7 @@ public class DetailAnggaranPanel extends JPanel {
     private final boolean dashboardOnly;
 
     private Kegiatan currentKegiatan;
+    private String namaPeriode;
     private final JLabel lblHeaderKegiatan = new JLabel("Kegiatan: -");
     private final JButton btnExportWord = new JButton("Export Word");
     private final JButton btnExportExcel = new JButton("Export Excel");
@@ -271,7 +272,12 @@ public class DetailAnggaranPanel extends JPanel {
     }
 
     public void setKegiatan(Kegiatan kegiatan) {
+        setKegiatan(kegiatan, null);
+    }
+
+    public void setKegiatan(Kegiatan kegiatan, String namaPeriode) {
         this.currentKegiatan = kegiatan;
+        this.namaPeriode = namaPeriode;
         lblHeaderKegiatan.setText(kegiatan.getNamaKegiatan());
         aturVisibilitasTombolEkspor();
         if (!dashboardOnly) {
@@ -291,10 +297,11 @@ public class DetailAnggaranPanel extends JPanel {
         if (currentKegiatan == null) return;
 
         Kegiatan kegiatan = currentKegiatan;
+        String periodeLaporan = namaPeriode;
         String extension = word ? ".docx" : ".xlsx";
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Simpan Laporan " + (word ? "Word" : "Excel"));
-        chooser.setSelectedFile(new File(namaFileLaporan(kegiatan.getNamaKegiatan()) + extension));
+        chooser.setSelectedFile(new File(LaporanEksporService.namaFileLaporanPeriode(periodeLaporan) + extension));
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
 
         File file = chooser.getSelectedFile();
@@ -316,9 +323,9 @@ public class DetailAnggaranPanel extends JPanel {
                 List<ItemAnggaran> rencana = rencanaDAO.findByKegiatan(kegiatan.getId(), "", "Semua");
                 List<ItemAnggaran> realisasi = realisasiDAO.findByKegiatan(kegiatan.getId(), "", "Semua");
                 if (word) {
-                    laporanEksporService.eksporWord(tujuan.toPath(), kegiatan, rencana, realisasi);
+                    laporanEksporService.eksporWord(tujuan.toPath(), kegiatan, rencana, realisasi, periodeLaporan);
                 } else {
-                    laporanEksporService.eksporExcel(tujuan.toPath(), kegiatan, rencana, realisasi);
+                    laporanEksporService.eksporExcel(tujuan.toPath(), kegiatan, rencana, realisasi, periodeLaporan);
                 }
                 return null;
             }
@@ -345,11 +352,6 @@ public class DetailAnggaranPanel extends JPanel {
                 }
             }
         }.execute();
-    }
-
-    private String namaFileLaporan(String nama) {
-        String aman = nama == null ? "laporan-kegiatan" : nama.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
-        return aman.isEmpty() ? "laporan-kegiatan" : aman;
     }
 
     private void loadSelisih() {

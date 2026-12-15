@@ -13,12 +13,31 @@ CREATE TABLE IF NOT EXISTS akun_pengguna (
     dibuat_pada TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Master periode organisasi. Definisi ini digunakan untuk instalasi baru.
+CREATE TABLE IF NOT EXISTS periode (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    kode_periode VARCHAR(30) NOT NULL UNIQUE,
+    nama_periode VARCHAR(100) NOT NULL,
+    tanggal_mulai DATE NOT NULL,
+    tanggal_selesai DATE NOT NULL,
+    status_aktif BOOLEAN NOT NULL DEFAULT TRUE,
+    keterangan TEXT NULL,
+    dibuat_pada TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    diperbarui_pada TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_tanggal_periode CHECK (tanggal_selesai >= tanggal_mulai)
+);
+
 -- Tabel 1: Master Kegiatan / Event
 CREATE TABLE IF NOT EXISTS kegiatan (
     id INT AUTO_INCREMENT PRIMARY KEY,
     nama_kegiatan VARCHAR(150) NOT NULL,
     tanggal_kegiatan DATE NOT NULL,
-    keterangan TEXT NULL
+    keterangan TEXT NULL,
+    periode_id INT NOT NULL,
+    CONSTRAINT fk_kegiatan_periode
+        FOREIGN KEY (periode_id) REFERENCES periode(id)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT
 );
 
 -- Tabel 2: Rancangan Anggaran Biaya (RAB)

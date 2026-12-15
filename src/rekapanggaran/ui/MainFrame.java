@@ -1,12 +1,15 @@
 package rekapanggaran.ui;
 
 import rekapanggaran.dao.KegiatanDAO;
+import rekapanggaran.dao.PeriodeDAO;
 import rekapanggaran.model.Kegiatan;
+import rekapanggaran.model.Periode;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -14,6 +17,7 @@ import java.util.Set;
 public class MainFrame extends JFrame {
     private static final String CARD_DASHBOARD = "DASHBOARD";
     private static final String CARD_KEGIATAN = "KEGIATAN";
+    private static final String CARD_PERIODE = "PERIODE";
     private static final String CARD_DETAIL = "DETAIL";
     private static final String DETAIL_DASHBOARD = "DASHBOARD";
     private static final String DETAIL_RENCANA = "RENCANA";
@@ -23,15 +27,21 @@ public class MainFrame extends JFrame {
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel contentPanel = new JPanel(cardLayout);
     private final KegiatanDAO kegiatanDAO = new KegiatanDAO();
+    private final PeriodeDAO periodeDAO = new PeriodeDAO();
+    private final JComboBox<Periode> periodeSelector = new JComboBox<>();
     private final JPanel activityListPanel = new JPanel();
     private final boolean studentUser;
     private JButton dashboardNavButton;
     private JButton activitiesNavButton;
+    private JButton periodeNavButton;
+    private boolean updatingPeriodeSelector;
+    private Periode selectedPeriode;
     private String currentView = CARD_DASHBOARD;
     private String activeActivityName = "";
 
     private final DashboardPanel dashboardPanel;
     private final KegiatanPanel kegiatanPanel;
+    private final PeriodePanel periodePanel;
     private final DetailAnggaranPanel detailAnggaranPanel;
     private final Set<Integer> expandedActivityIds = new HashSet<>();
     private int activeActivityId = -1;
@@ -52,19 +62,23 @@ public class MainFrame extends JFrame {
         detailAnggaranPanel = new DetailAnggaranPanel(this::showActivityList, this::refreshDashboard, studentUser);
         if (studentUser) {
             kegiatanPanel = null;
+            periodePanel = null;
         } else {
             kegiatanPanel = new KegiatanPanel(this::openActivity);
             kegiatanPanel.setOnDataChanged(this::refreshActivities);
+            periodePanel = new PeriodePanel(this::refreshPeriodeOptions);
         }
 
         contentPanel.setBackground(UiStyle.CANVAS);
         contentPanel.add(dashboardPanel, CARD_DASHBOARD);
         if (kegiatanPanel != null) contentPanel.add(kegiatanPanel, CARD_KEGIATAN);
+        if (periodePanel != null) contentPanel.add(periodePanel, CARD_PERIODE);
         contentPanel.add(detailAnggaranPanel, CARD_DETAIL);
 
         add(createSidebar(), BorderLayout.WEST);
         add(createWorkspace(), BorderLayout.CENTER);
 
+        refreshPeriodeOptions(null);
         refreshDashboard();
         showView(CARD_DASHBOARD);
     }
@@ -94,19 +108,26 @@ public class MainFrame extends JFrame {
         mainNav.setOpaque(false);
         dashboardNavButton = createNavButton("Dashboard");
         activitiesNavButton = createNavButton("Kegiatan");
+        periodeNavButton = createNavButton("Periode");
         activitiesNavButton.setVisible(!studentUser);
         dashboardNavButton.addActionListener(e -> {
-            dashboardPanel.refreshData();
             activeActivityId = -1;
-            refreshActivityList();
+            activeActivityName = "";
+            refreshDashboard();
             showView(CARD_DASHBOARD);
         });
         activitiesNavButton.addActionListener(e -> {
             kegiatanPanel.loadData();
             showActivityList();
         });
+        periodeNavButton.setVisible(!studentUser);
+        periodeNavButton.addActionListener(e -> {
+            periodePanel.loadData();
+            showView(CARD_PERIODE);
+        });
         mainNav.add(dashboardNavButton);
         if (!studentUser) mainNav.add(activitiesNavButton);
+        if (!studentUser) mainNav.add(periodeNavButton);
         top.add(mainNav, BorderLayout.CENTER);
 
         JPanel activityHeading = new JPanel(new BorderLayout(5, 0));
@@ -200,7 +221,7 @@ public class MainFrame extends JFrame {
     private void refreshActivityList() {
         List<Kegiatan> activities;
         try {
-            activities = kegiatanDAO.findAll("");
+            activities = kegiatanDAO.findAll("", getSelectedPeriodeId());
         } catch (SQLException e) {
             JOptionPane.showMessageDialog(this, "Gagal memuat daftar kegiatan: " + e.getMessage(),
                     "Error Database", JOptionPane.ERROR_MESSAGE);
@@ -290,11 +311,13 @@ public class MainFrame extends JFrame {
     }
 
     private void updateSidebarNavigation() {
-        if (dashboardNavButton == null || activitiesNavButton == null) return;
+        if (dashboardNavButton == null || activitiesNavButton == null || periodeNavButton == null) return;
         boolean dashboardSelected = CARD_DASHBOARD.equals(currentView);
         boolean activitiesSelected = CARD_KEGIATAN.equals(currentView);
+        boolean periodeSelected = CARD_PERIODE.equals(currentView);
         setSidebarNavigationState(dashboardNavButton, dashboardSelected);
         setSidebarNavigationState(activitiesNavButton, activitiesSelected || CARD_DETAIL.equals(currentView));
+        setSidebarNavigationState(periodeNavButton, periodeSelected);
     }
 
     private void setSidebarNavigationState(JButton button, boolean selected) {
@@ -305,6 +328,53 @@ public class MainFrame extends JFrame {
     private JPanel createWorkspace() {
         JPanel workspace = new JPanel(new BorderLayout());
         workspace.setBackground(UiStyle.CANVAS);
+
+        JPanel periodeToolbar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
+        periodeToolbar.setBackground(UiStyle.WHITE);
+        periodeToolbar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, UiStyle.LINE),
+                new EmptyBorder(3, 14, 3, 14)));
+        JLabel periodeLabel = new JLabel("Periode tampilan:");
+        periodeLabel.setForeground(UiStyle.INK);
+        periodeLabel.setFont(periodeLabel.getFont().deriveFont(Font.BOLD, 14f));
+        periodeSelector.setPreferredSize(new Dimension(280, 34));
+        periodeSelector.setFont(periodeSelector.getFont().deriveFont(Font.BOLD));
+        periodeSelector.setForeground(UiStyle.INK);
+        periodeSelector.setBackground(UiStyle.WHITE);
+        periodeSelector.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(174, 184, 201)),
+                BorderFactory.createEmptyBorder(3, 7, 3, 7)));
+        periodeSelector.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean isSelected, boolean cellHasFocus) {
+                super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+                setFont(getFont().deriveFont(Font.BOLD));
+                setForeground(isSelected ? list.getSelectionForeground() : UiStyle.INK);
+                setBackground(isSelected ? list.getSelectionBackground() : UiStyle.WHITE);
+                setBorder(BorderFactory.createEmptyBorder(4, 7, 4, 7));
+                if (value instanceof Periode periode) {
+                    setText(periode.getNamaPeriode() + " (" + periode.getKodePeriode() + ")"
+                            + (periode.isStatusAktif() ? "" : " — Nonaktif"));
+                } else {
+                    setText("Tidak ada periode tersedia");
+                }
+                return this;
+            }
+        });
+        periodeSelector.addActionListener(e -> {
+            if (updatingPeriodeSelector) return;
+            selectedPeriode = (Periode) periodeSelector.getSelectedItem();
+            if (kegiatanPanel != null) kegiatanPanel.setPeriode(selectedPeriode);
+            activeActivityId = -1;
+            activeActivityName = "";
+            refreshDashboard();
+            if (CARD_DETAIL.equals(currentView)) showView(CARD_DASHBOARD);
+        });
+        periodeToolbar.add(periodeLabel);
+        periodeToolbar.add(periodeSelector);
+        workspace.add(periodeToolbar, BorderLayout.NORTH);
+
         JPanel pageContainer = new JPanel(new BorderLayout());
         pageContainer.setBackground(UiStyle.CANVAS);
         pageContainer.add(contentPanel, BorderLayout.CENTER);
@@ -314,6 +384,7 @@ public class MainFrame extends JFrame {
 
     private void showView(String view) {
         if (studentUser && CARD_KEGIATAN.equals(view)) return;
+        if (studentUser && CARD_PERIODE.equals(view)) return;
         currentView = view;
         cardLayout.show(contentPanel, view);
         updateSidebarNavigation();
@@ -322,6 +393,64 @@ public class MainFrame extends JFrame {
             updateWindowTitle("Dashboard");
         } else if (CARD_KEGIATAN.equals(view)) {
             updateWindowTitle("Kegiatan");
+        } else if (CARD_PERIODE.equals(view)) {
+            updateWindowTitle("Periode");
+        }
+    }
+
+    public Integer getSelectedPeriodeId() {
+        return selectedPeriode == null ? null : selectedPeriode.getId();
+    }
+
+    private void refreshPeriodeOptions(Integer preferredId) {
+        Integer idToKeep = preferredId != null ? preferredId
+                : selectedPeriode == null ? null : selectedPeriode.getId();
+        List<Periode> periods;
+        try {
+            periods = periodeDAO.findAll("");
+        } catch (SQLException e) {
+            updatingPeriodeSelector = true;
+            periodeSelector.removeAllItems();
+            selectedPeriode = null;
+            updatingPeriodeSelector = false;
+            JOptionPane.showMessageDialog(this, "Gagal memuat daftar periode: " + e.getMessage(),
+                    "Error Database", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        updatingPeriodeSelector = true;
+        periodeSelector.removeAllItems();
+        for (Periode periode : periods) periodeSelector.addItem(periode);
+
+        Periode selection = null;
+        if (idToKeep != null) {
+            for (Periode periode : periods) {
+                if (periode.getId() == idToKeep) {
+                    selection = periode;
+                    break;
+                }
+            }
+        }
+        if (selection == null) {
+            LocalDate today = LocalDate.now();
+            for (Periode periode : periods) {
+                if (periode.isStatusAktif() && !today.isBefore(periode.getTanggalMulai())
+                        && !today.isAfter(periode.getTanggalSelesai())) {
+                    selection = periode;
+                    break;
+                }
+            }
+        }
+        periodeSelector.setSelectedItem(selection);
+        selectedPeriode = selection;
+        updatingPeriodeSelector = false;
+
+        if (currentView != null) {
+            if (kegiatanPanel != null) kegiatanPanel.setPeriode(selectedPeriode);
+            activeActivityId = -1;
+            activeActivityName = "";
+            refreshDashboard();
+            if (CARD_DETAIL.equals(currentView)) showView(CARD_DASHBOARD);
         }
     }
 
@@ -339,7 +468,8 @@ public class MainFrame extends JFrame {
         activeActivityName = activity.getNamaKegiatan();
         if (!studentUser) expandedActivityIds.add(activity.getId());
         activeDetailSection = section;
-        detailAnggaranPanel.setKegiatan(activity);
+        detailAnggaranPanel.setKegiatan(activity,
+                selectedPeriode == null ? null : selectedPeriode.getNamaPeriode());
         detailAnggaranPanel.showSection(section);
         showView(CARD_DETAIL);
         updateActivityPageTitle();
@@ -368,7 +498,11 @@ public class MainFrame extends JFrame {
     }
 
     private void refreshDashboard() {
-        if (dashboardPanel != null) dashboardPanel.refreshData();
+        if (dashboardPanel != null) {
+            dashboardPanel.setPeriodeId(getSelectedPeriodeId());
+            dashboardPanel.setNamaPeriode(selectedPeriode == null ? null : selectedPeriode.getNamaPeriode());
+            dashboardPanel.refreshData();
+        }
         if (kegiatanPanel != null) kegiatanPanel.loadData();
         refreshActivityList();
     }

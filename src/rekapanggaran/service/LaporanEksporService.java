@@ -42,14 +42,35 @@ public class LaporanEksporService {
     private static final int[] LEBAR_KOLOM_DASHBOARD_KEGIATAN_EXCEL = {36, 18, 20, 20, 20};
     private static final int[] LEBAR_KOLOM_DASHBOARD_KATEGORI_EXCEL = {36, 22, 22};
 
+    public static String judulLaporanPeriode(String namaPeriode) {
+        return "Rekapitulasi Anggaran" + (namaPeriode == null || namaPeriode.isBlank()
+                ? "" : " " + namaPeriode.trim());
+    }
+
+    public static String namaFileLaporanPeriode(String namaPeriode) {
+        String aman = judulLaporanPeriode(namaPeriode)
+                .replaceAll("[\\\\/:*?\"<>|]", "_")
+                .replaceAll("[\\p{Cntrl}]", "_")
+                .trim();
+        while (aman.endsWith(".") || aman.endsWith(" ")) {
+            aman = aman.substring(0, aman.length() - 1);
+        }
+        return aman.isEmpty() ? "Rekapitulasi Anggaran" : aman;
+    }
+
     public void eksporDashboardUtamaWord(Path tujuan, List<RekapRow> kegiatan,
                                          List<RekapRow> jenisBiaya) throws IOException {
+        eksporDashboardUtamaWord(tujuan, kegiatan, jenisBiaya, null);
+    }
+
+    public void eksporDashboardUtamaWord(Path tujuan, List<RekapRow> kegiatan,
+                                         List<RekapRow> jenisBiaya, String namaPeriode) throws IOException {
         String[][] dataKegiatan = dataRingkasanKegiatan(kegiatan);
         String[][] dataKategori = dataAnggaranKategori(jenisBiaya);
 
         try (XWPFDocument dokumen = new XWPFDocument()) {
             aturHalamanA4(dokumen);
-            tambahParagraf(dokumen, "Ringkasan Dashboard Utama", true);
+            tambahParagraf(dokumen, judulLaporanPeriode(namaPeriode), true);
             tambahParagraf(dokumen, "Ringkasan Kegiatan", true);
             buatTabelDashboardWord(dokumen, dataKegiatan, LEBAR_KOLOM_DASHBOARD_KEGIATAN_TWIPS);
             tambahParagraf(dokumen, "Anggaran per Kategori", true);
@@ -63,6 +84,11 @@ public class LaporanEksporService {
 
     public void eksporDashboardUtamaExcel(Path tujuan, List<RekapRow> kegiatan,
                                           List<RekapRow> jenisBiaya) throws IOException {
+        eksporDashboardUtamaExcel(tujuan, kegiatan, jenisBiaya, null);
+    }
+
+    public void eksporDashboardUtamaExcel(Path tujuan, List<RekapRow> kegiatan,
+                                          List<RekapRow> jenisBiaya, String namaPeriode) throws IOException {
         String[][] dataKegiatan = dataRingkasanKegiatan(kegiatan);
         String[][] dataKategori = dataAnggaranKategori(jenisBiaya);
 
@@ -76,7 +102,10 @@ public class LaporanEksporService {
             CellStyle isiTabel = gayaDenganGaris(workbook, isi);
 
             Sheet laporan = workbook.createSheet("Laporan");
-            int barisBerikutnya = buatTabelDashboardExcel(laporan, 0,
+            Row judulPeriode = laporan.createRow(0);
+            isiCell(judulPeriode, 0, judulLaporanPeriode(namaPeriode), judul);
+            laporan.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(0, 0, 0, 4));
+            int barisBerikutnya = buatTabelDashboardExcel(laporan, 2,
                     "Ringkasan Kegiatan", dataKegiatan, 1, judul, headerTabel, isiTabel);
             buatTabelDashboardExcel(laporan, barisBerikutnya,
                     "Anggaran per Kategori", dataKategori, 1, judul, headerTabel, isiTabel);
@@ -99,11 +128,17 @@ public class LaporanEksporService {
 
     public void eksporWord(Path tujuan, Kegiatan kegiatan, List<ItemAnggaran> rencana,
                            List<ItemAnggaran> realisasi) throws IOException {
+        eksporWord(tujuan, kegiatan, rencana, realisasi, null);
+    }
+
+    public void eksporWord(Path tujuan, Kegiatan kegiatan, List<ItemAnggaran> rencana,
+                           List<ItemAnggaran> realisasi, String namaPeriode) throws IOException {
         BigDecimal totalRencana = jumlahkan(rencana);
         BigDecimal totalRealisasi = jumlahkan(realisasi);
 
         try (XWPFDocument dokumen = new XWPFDocument()) {
             aturHalamanA4(dokumen);
+            tambahParagraf(dokumen, judulLaporanPeriode(namaPeriode), true);
             tambahParagraf(dokumen, "Laporan Kegiatan: " + kegiatan.getNamaKegiatan(), true);
             tambahParagraf(dokumen, "Tanggal: " + kegiatan.getTanggalKegiatan(), false);
 
@@ -124,6 +159,11 @@ public class LaporanEksporService {
 
     public void eksporExcel(Path tujuan, Kegiatan kegiatan, List<ItemAnggaran> rencana,
                             List<ItemAnggaran> realisasi) throws IOException {
+        eksporExcel(tujuan, kegiatan, rencana, realisasi, null);
+    }
+
+    public void eksporExcel(Path tujuan, Kegiatan kegiatan, List<ItemAnggaran> rencana,
+                            List<ItemAnggaran> realisasi, String namaPeriode) throws IOException {
         BigDecimal totalRencana = jumlahkan(rencana);
         BigDecimal totalRealisasi = jumlahkan(realisasi);
 
@@ -143,17 +183,19 @@ public class LaporanEksporService {
             CellStyle normalRataTengah = gayaRataTengah(workbook, normalTabel);
             CellStyle tebalRataTengah = gayaRataTengah(workbook, tebalTabel);
 
-            Row judul = laporan.createRow(0);
-            isiCell(judul, 0, "Laporan Kegiatan: " + kegiatan.getNamaKegiatan(), tebal);
+            Row judulPeriode = laporan.createRow(0);
+            isiCell(judulPeriode, 0, judulLaporanPeriode(namaPeriode), tebal);
             laporan.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(0, 0, 0, 6));
-            Row tanggal = laporan.createRow(1);
-            isiCell(tanggal, 0, "Tanggal: " + kegiatan.getTanggalKegiatan(), normal);
+            Row judulKegiatan = laporan.createRow(1);
+            isiCell(judulKegiatan, 0, "Laporan Kegiatan: " + kegiatan.getNamaKegiatan(), tebal);
             laporan.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(1, 1, 0, 6));
+            Row tanggal = laporan.createRow(2);
+            isiCell(tanggal, 0, "Tanggal: " + kegiatan.getTanggalKegiatan(), normal);
 
-            Row judulRingkasan = laporan.createRow(3);
+            Row judulRingkasan = laporan.createRow(4);
             isiCell(judulRingkasan, 0, "Ringkasan Realisasi Anggaran", tebal);
-            laporan.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(3, 3, 0, 2));
-            int baris = buatRingkasanExcel(laporan, 4, headerTabel, normalTabel, tebalTabel,
+            laporan.addMergedRegion(new org.apache.poi.ss.util.CellRangeAddress(4, 4, 0, 2));
+            int baris = buatRingkasanExcel(laporan, 5, headerTabel, normalTabel, tebalTabel,
                     headerRataTengah, normalRataTengah, tebalRataTengah,
                     totalRencana, totalRealisasi);
 
