@@ -5,106 +5,74 @@ sessionId: session-261206-002825-1xfm
 # Requirements
 
 ### Tujuan
-Tambahkan pengelolaan CRUD master `periode` dan hubungkan setiap kegiatan dengan `periode_id`, lalu gunakan periode terpilih sebagai konteks bersama untuk dashboard, daftar kegiatan, sidebar, dan ekspor.
+Tambahkan tanggal transaksi serta pemilihan, penyimpanan, dan penampilan foto bukti pada CRUD realisasi anggaran dengan tetap kompatibel terhadap data yang sudah ada.
 
-### Perilaku yang disepakati
-- Pilihan periode tersedia di frame utama dan berlaku sama untuk isi dashboard serta daftar event di sidebar.
-- Saat aplikasi dibuka, pilih periode aktif yang rentang tanggalnya mencakup tanggal hari ini. Pengguna tetap dapat memilih periode lain, termasuk periode nonaktif, untuk melihat data historis.
-- CRUD periode tersedia pada halaman master tersendiri untuk bendahara; batasan student agar hanya melihat dashboard dan dashboard event tetap berlaku.
-- Form Kegiatan menampilkan periode terpilih pada frame utama sebagai textbox baca-saja; kegiatan baru memakai periode terpilih tersebut termasuk jika nonaktif. Kegiatan lama mempertahankan `periode_id` yang telah tersimpan.
-- Validasi periode mewajibkan `tanggal_selesai >= tanggal_mulai`. Sesuai keputusan pengguna, tanggal kegiatan tidak harus berada di dalam rentang periode.
-- Jika hapus periode ditolak karena masih dipakai kegiatan, tampilkan pesan yang menjelaskan bahwa periode tidak dapat dihapus selama masih digunakan.
+### Perilaku yang diharapkan
+- Form Realisasi menerima `tanggal_transaksi` dengan format tanggal yang jelas, mengisinya dengan tanggal hari ini untuk entri baru, dan memuat nilainya saat baris diedit.
+- Tabel Realisasi menampilkan tanggal transaksi pada setiap baris.
+- Pengguna dapat memilih foto bukti nota/kuitansi; aplikasi menyalin file ke folder bukti yang dikelola aplikasi dan menyimpan path salinan pada `bukti_foto_path`.
+- Tabel Realisasi menyediakan tombol lihat foto per baris; klik membuka pratinjau gambar. Baris tanpa foto atau dengan file yang hilang menampilkan status yang informatif tanpa menggagalkan layar.
+- Saat mengedit, foto yang sudah tersimpan tetap dipertahankan jika pengguna tidak memilih pengganti.
+- Query `RealisasiDAO` menyebut nama kolom secara eksplisit untuk baca, tambah, dan ubah; seluruh nilai tetap memakai `PreparedStatement`.
 
 ### Batasan dan pelestarian data
-- Jangan menghapus, mengisi ulang, atau menebak ulang `periode_id` yang sudah ada di database.
-- Jangan mengubah struktur tabel anggaran yang sudah terhubung ke `kegiatan`.
-- Untuk instalasi lama yang belum mempunyai periode atau pemetaan kegiatan, jangan lakukan backfill otomatis tanpa pemetaan yang disetujui.
+- Database pengguna sudah memiliki `tanggal_transaksi` yang terisi dari `kegiatan.tanggal_kegiatan`; jangan menimpa atau menghitung ulang nilai historis tersebut.
+- `bukti_foto_path` boleh `NULL`; tidak ada backfill atau penghapusan data/berkas lama secara otomatis.
+- `data/schema.sql` hanya diselaraskan untuk instalasi baru; implementasi tidak menjalankan migrasi destruktif pada database aktual.
 
 # Technical Design
 
-### Kondisi proyek saat ini
-Aplikasi adalah Java 17 Swing/JDBC dengan MySQL Connector/J 8.3.0. `KegiatanDAO.java` menggunakan `PreparedStatement`, tetapi query dan operasi `insert`/`update` saat ini belum mengenal `periode_id`; `Kegiatan.java` juga belum menyimpan ID periode. `KegiatanPanel.java` menjadi form/CRUD kegiatan, sedangkan `MainFrame.java` memakai `CardLayout` dan membuat daftar event sidebar. `DashboardPanel.refreshData()` mengambil rekap dari `RekapDAO` tanpa filter periode dan ekspor Dashboard menggunakan daftar hasil tersebut. `data/schema.sql` yang ada belum mendefinisikan tabel `periode` atau relasi pada `kegiatan`; `pom.xml` menunjuk kode tes ke `tests`, namun saat ini direktori tes tidak ada.
+### Implementasi saat ini
+Aplikasi menggunakan Java 17, Swing, JDBC, dan MySQL Connector/J. `ItemAnggaran.java` adalah model bersama untuk rancangan dan realisasi; `AnggaranService.validasiItemAnggaran()` memvalidasi nilai item umum. `RealisasiDAO.java` sudah memakai `PreparedStatement` dan daftar kolom eksplisit, tetapi belum mengambil atau menyimpan tanggal transaksi maupun path foto. Form, tabel, pemilihan baris, serta aksi CRUD realisasi berada pada inner class `AnggaranSubTab` di `DetailAnggaranPanel.java`. `data/schema.sql` belum mencerminkan dua kolom yang sudah ditambahkan pada database aktual.
 
-### Keputusan dan alur
-- Simpan `periodeId` terpilih sekali di `MainFrame`; muat periode melalui DAO, gunakan periode aktif yang mencakup hari ini sebagai default, dan kirim ID terpilih saat menyegarkan panel serta daftar sidebar. Semua periode tersedia untuk penelusuran histori.
-- Tambahkan halaman master periode khusus, mengikuti navigasi `MainFrame`; student dapat memakai pilihan periode untuk transparansi tetapi tidak mendapat akses CRUD periode.
-- Terapkan filter periode pada query sebelum data masuk ke Dashboard dan ekspor. Detail event yang dibuka dari sidebar tetap memakai identitas kegiatan yang dipilih, dan perubahan periode tidak boleh meninggalkan detail event yang berada di luar daftar periode terpilih.
-- Selaraskan `data/schema.sql` dengan struktur final untuk instalasi baru dan jelaskan batas migrasi di `README.md`. Database pengguna yang sudah memiliki tabel/kolom/FK dipertahankan apa adanya; tidak ada reset atau backfill otomatis.
+### Keputusan desain dan kontrak
+- Pertahankan model bersama `ItemAnggaran` dan tambahkan `LocalDate tanggalTransaksi` serta `String buktiFotoPath` sebagai properti opsional yang dipakai khusus realisasi.
+- Perluas `AnggaranService` untuk memvalidasi tanggal transaksi, memeriksa/mengolah file gambar, dan menyalin bukti ke `data/bukti-realisasi` dengan nama unik. Simpan lokasi relatif hasil salinan di `bukti_foto_path`; UI tetap memakai `RealisasiDAO` untuk operasi database.
+- Pada update, path bukti lama dipertahankan jika tidak ada foto baru yang dipilih. Jika salinan baru sudah dibuat tetapi operasi database gagal, hapus salinan baru tersebut; jangan menghapus file lama sebelum update berhasil.
+- Tabel hanya menambahkan aksi “Lihat Foto” untuk baris Realisasi; tombol membuka pratinjau gambar berskala dan menangani path kosong/file hilang dengan pesan yang jelas.
+- Perbarui `RealisasiDAO.findByKegiatan`, `insert`, dan `update` agar menyebut `tanggal_transaksi` dan `bukti_foto_path` secara eksplisit serta memetakan DATE ke/dari `LocalDate`. Kolom data lama tetap dipertahankan; operasi delete tetap tidak menghapus foto otomatis.
+- Selaraskan definisi tabel realisasi pada `data/schema.sql` untuk instalasi baru dan dokumentasikan bahwa backup perlu mencakup folder bukti. Tidak menjalankan perubahan skema pada database yang sudah dimigrasikan.
 
-### Komponen dan kontrak
-- Model baru `Periode` menyimpan `id`, `kodePeriode`, `namaPeriode`, `tanggalMulai`, `tanggalSelesai`, `statusAktif`, dan `keterangan`.
-- `PeriodeDAO` menyediakan operasi daftar/cari, tambah, ubah, dan hapus dengan JDBC `PreparedStatement`; operasi tambah menggunakan ID hasil insert sesuai kebutuhan pemilihan record.
-- Service validasi periode memeriksa field wajib dan urutan tanggal sebelum operasi DAO. Penolakan FK `ON DELETE RESTRICT` dipetakan UI ke pesan ramah pengguna, tanpa mengandalkan penghapusan cascade.
-- Tambahkan `periodeId` pada `Kegiatan`; ubah query daftar agar memakai/join periode serta menerima `periodeId` untuk filter. `insert` dan `update` menulis `periode_id` secara eksplisit.
-- Ubah query `RekapDAO` agar total gabungan, rekap per kegiatan, dan kategori hanya menghitung kegiatan dengan `periode_id` terpilih. `DashboardPanel` memakai hasil terfilter itu untuk tabel, grafik, dan kedua format ekspornya.
-
-### File yang terlibat
-- Baru: `src/rekapanggaran/model/Periode.java`, `src/rekapanggaran/dao/PeriodeDAO.java`, service validasi periode, dan `src/rekapanggaran/ui/PeriodePanel.java`.
-- Ubah: `src/rekapanggaran/model/Kegiatan.java`, `src/rekapanggaran/dao/KegiatanDAO.java`, `src/rekapanggaran/dao/RekapDAO.java`, `src/rekapanggaran/ui/KegiatanPanel.java`, `src/rekapanggaran/ui/DashboardPanel.java`, `src/rekapanggaran/ui/MainFrame.java`, `data/schema.sql`, dan `README.md`.
+### Berkas yang terlibat
+- Ubah: `src/rekapanggaran/model/ItemAnggaran.java`, `src/rekapanggaran/service/AnggaranService.java`, `src/rekapanggaran/dao/RealisasiDAO.java`, `src/rekapanggaran/ui/DetailAnggaranPanel.java`, `data/schema.sql`, dan `README.md`.
 
 ### Alur komponen
 ```mermaid
 graph LR
-MainFrame --> PeriodeDAO
-MainFrame --> DashboardPanel
-MainFrame --> KegiatanPanel
-MainFrame --> SidebarEventList
-PeriodePanel --> PeriodeDAO
-DashboardPanel --> RekapDAO
-KegiatanPanel --> KegiatanDAO
-SidebarEventList --> KegiatanDAO
-DashboardPanel --> LaporanEksporService
-PeriodeDAO --> MySQL
-RekapDAO --> MySQL
-KegiatanDAO --> MySQL
+DetailAnggaranPanel --> AnggaranService
+DetailAnggaranPanel --> RealisasiDAO
+AnggaranService --> BuktiFolder
+RealisasiDAO --> MySQL
+DetailAnggaranPanel --> ImagePreview
 ```
 
-### Risiko
-- `schema.sql` adalah definisi instalasi baru dan `CREATE TABLE IF NOT EXISTS` tidak memigrasikan tabel lama. Instruksi harus membedakan database yang telah memiliki `periode_id` dari instalasi lama yang memerlukan pemetaan eksplisit.
-- Penolakan hapus periode harus tetap ditangani dari exception FK database, agar pesan pengguna tetap benar meskipun terjadi perubahan data bersamaan.
+### Risiko dan mitigasi
+- Path relatif bergantung pada lokasi kerja aplikasi; resolusikan terhadap direktori data aplikasi secara konsisten dan jelaskan bahwa folder bukti harus ikut dicadangkan bersama database.
+- Data lama boleh memiliki `bukti_foto_path` kosong; jangan menganggap semua baris mempunyai gambar atau mencoba membuka path kosong.
+- Batasi pemilihan ke format gambar yang dapat dibaca runtime dan tampilkan kegagalan baca/salin secara ramah tanpa menghilangkan data realisasi.
 
 # Testing
 
 ### Validasi yang direncanakan
-- Kompilasi source memakai Java 17 dan periksa semua pemanggilan query lama agar selalu memberi konteks `periodeId` yang sesuai.
-- Uji validasi periode untuk tanggal akhir sama dengan tanggal mulai, lebih awal dari tanggal mulai, serta form dengan field wajib kosong.
-- Dengan database uji/disposable, verifikasi tambah/ubah/hapus periode, penolakan hapus periode yang masih direferensikan kegiatan, dan bahwa ID relasi kegiatan yang sudah ada tidak berubah.
-- Periksa bahwa periode awal yang mencakup hari ini dipilih, pilihan periode lain mengubah daftar sidebar dan angka Dashboard, serta ekspor Word/Excel memuat data dari periode yang sama.
-- Tidak membuat ulang folder tes secara otomatis; uji database hanya dijalankan pada database uji, bukan dengan operasi CRUD destruktif pada database pengguna.
+- Kompilasi dengan Java 17 dan periksa bahwa operasi baca/tambah/ubah realisasi menyertakan daftar kolom eksplisit serta binding parameter yang sesuai.
+- Uji validasi tanggal transaksi valid, kosong, dan format tidak valid; pastikan validasi item rancangan yang sudah ada tidak berubah.
+- Dengan database uji, verifikasi bahwa baris lama tetap menampilkan tanggal backfill-nya, `bukti_foto_path` null dapat dibaca, dan tambah/ubah menyimpan tanggal serta path yang benar.
+- Verifikasi pemilihan foto menyalin file ke folder bukti, kegagalan simpan membersihkan salinan baru, update tanpa foto baru mempertahankan path lama, dan tombol tabel membuka pratinjau.
+- Uji kasus path kosong, file sudah hilang/tidak dapat dibaca, serta format bukan gambar; jangan menjalankan operasi perubahan data pada database pengguna.
 
 # Delivery Steps
 
-### ✓ Step 1: Tambahkan model, validasi, dan DAO periode serta selaraskan skema
-Lapisan data periode menyediakan CRUD JDBC dan aturan tanggal tanpa menyentuh pemetaan kegiatan yang sudah ada.
-- Tambahkan model `Periode`, DAO dengan `PreparedStatement` untuk daftar/tambah/ubah/hapus, dan service validasi field wajib serta `tanggal_selesai >= tanggal_mulai`.
-- Pastikan operasi delete mempertahankan perilaku FK `ON DELETE RESTRICT`; jangan melakukan cascade atau mengubah ID periode kegiatan.
-- Perbarui `data/schema.sql` untuk struktur final pada instalasi baru dan `README.md` untuk membedakan skema baru dari database pengguna yang sudah dimigrasikan.
-- Verifikasi kompilasi Java 17 dan tinjau seluruh operasi SQL serta penanganan ID hasil insert.
+### ✓ Step 1: Tambahkan properti realisasi, validasi service, dan persistensi JDBC
+Model dan lapisan data realisasi membaca/menyimpan tanggal transaksi serta path bukti secara eksplisit tanpa mengubah data historis.
+- Tambahkan `tanggalTransaksi` dan `buktiFotoPath` pada `ItemAnggaran`; gunakan hanya untuk jalur realisasi.
+- Perluas `AnggaranService` untuk validasi tanggal, pemilihan jenis gambar yang didukung, dan penyalinan ke folder `data/bukti-realisasi` dengan nama file unik.
+- Ubah query `RealisasiDAO` pada `findByKegiatan`, `insert`, dan `update` untuk memilih/menulis nama kolom secara eksplisit dan memetakan `DATE` ke `LocalDate`.
+- Selaraskan `data/schema.sql` untuk instalasi baru dan dokumentasikan kebutuhan mencadangkan folder bukti di `README.md`; jangan jalankan migrasi pada database aktual.
+- Uji validasi tanggal dan binding query menggunakan Java 17 serta database uji.
 
-### ✓ Step 2: Bangun halaman CRUD periode dan kontrol pilihan periode bersama
-Bendahara dapat mengelola master periode, sementara satu pilihan periode bersama mengontrol konteks aplikasi.
-- Buat `PeriodePanel` untuk menampilkan dan mengelola field master periode serta validasi tanggal sebelum simpan.
-- Tangani kegagalan hapus akibat FK dengan pesan yang menyebut bahwa periode masih dipakai kegiatan.
-- Integrasikan halaman master ke navigasi `MainFrame`; sembunyikan akses CRUD tersebut dari student.
-- Sediakan pilihan semua periode untuk penelusuran, pilih periode aktif yang mencakup tanggal hari ini saat pembukaan, dan teruskan perubahan pilihan ke panel/sidebar terkait.
-
-### ✓ Step 3: Hubungkan kegiatan secara eksplisit ke periode terpilih
-Form dan query kegiatan menyimpan serta menampilkan `periode_id` tanpa menimpa relasi data lama; form memakai periode global.
-- Tambahkan `periodeId` pada model `Kegiatan`; ubah `KegiatanDAO` untuk membaca dan memfilter berdasarkan periode serta menulis ID pada insert/update melalui `PreparedStatement`.
-- Tampilkan periode global sebagai textbox baca-saja pada `KegiatanPanel`; kegiatan baru dan perubahan memakai periode terpilih termasuk jika nonaktif.
-- Terapkan periode terpilih yang sama pada tabel kegiatan dan daftar event sidebar di `MainFrame` untuk bendahara maupun student.
-- Jangan membatasi `tanggal_kegiatan` ke rentang periode, sesuai keputusan pengguna; verifikasi perubahan periode tidak menghilangkan/menulis ulang relasi record lama.
-
-### ✓ Step 4: Terapkan filter periode pada dashboard dan laporan ekspor
-Semua angka dan laporan Dashboard utama merepresentasikan periode yang sedang dipilih.
-- Tambahkan parameter periode pada query total gabungan, rekap kegiatan, dan anggaran kategori di `RekapDAO`.
-- Ubah `DashboardPanel` agar refresh tabel, kartu total, dan grafik menggunakan periode dari `MainFrame`.
-- Pastikan ekspor Word/Excel menerima data yang sama dengan Dashboard terfilter, dan perubahan pilihan periode menyegarkan dashboard serta sidebar secara konsisten.
-- Verifikasi dengan database uji bahwa dua periode menghasilkan rekap terpisah, periode historis/nonaktif tetap dapat dibuka, dan hapus periode terpakai menampilkan pesan ramah tanpa menghapus data.
-
-### ✓ Step 5: Sinkronkan periode pada form Kegiatan dengan pilihan frame utama
-Form Kegiatan tidak lagi menyediakan dropdown periode terpisah; textbox-nya mencerminkan pilihan global dan kegiatan baru menyimpan periode tersebut.
-- Ganti selector periode lokal dengan textbox baca-saja yang menampilkan nama, kode, dan status periode terpilih pada frame utama.
-- Teruskan objek/periode terpilih dari `MainFrame` ke `KegiatanPanel` setiap kali pilihan global berubah.
-- Pastikan tambah dan ubah kegiatan memakai `periode_id` yang tampil, termasuk untuk periode nonaktif, tanpa mengubah relasi kegiatan yang sudah ada saat periode global berubah.
-- Verifikasi kompilasi Java 17 dan periksa alur sinkronisasi pilihan, tambah, serta ubah kegiatan.
+### ✓ Step 2: Tambahkan input tanggal, pemilihan foto, dan aksi lihat foto pada UI
+Tab Realisasi dapat membuat/mengubah tanggal transaksi dan menampilkan pratinjau bukti dari setiap baris.
+- Pada `DetailAnggaranPanel.AnggaranSubTab`, tampilkan field tanggal transaksi dengan tanggal hari ini sebagai default untuk entri baru dan isi kembali saat baris dipilih; tambahkan tanggal sebagai kolom tabel Realisasi.
+- Tambahkan pemilih gambar dan tampilan nama/path pada form Realisasi; ketika menyimpan foto baru, salin melalui `AnggaranService`, simpan path lewat `RealisasiDAO`, dan pertahankan bukti lama jika tidak diganti.
+- Tambahkan kolom aksi “Lihat Foto” per baris Realisasi yang membuka pratinjau berskala; tangani bukti kosong, file hilang, dan kegagalan pemuatan dengan pesan/status yang jelas.
+- Pastikan tab Rencana tidak menampilkan atau mengirim properti realisasi; verifikasi alur tambah, edit, reset, dan buka pratinjau serta regresi CRUD rancangan.

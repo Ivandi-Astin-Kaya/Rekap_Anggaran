@@ -1,6 +1,7 @@
 package rekapanggaran.model;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 public class ItemAnggaran {
     private int id;
@@ -13,6 +14,8 @@ public class ItemAnggaran {
     private String satuan;
     private BigDecimal jumlah;
     private String keterangan;
+    private LocalDate tanggalTransaksi;
+    private String buktiFotoPath;
 
     public ItemAnggaran() {
         this.satuan = "Rp";
@@ -96,5 +99,21 @@ public class ItemAnggaran {
 
     public void setKeterangan(String keterangan) {
         this.keterangan = keterangan;
+    }
+
+    public LocalDate getTanggalTransaksi() {
+        return tanggalTransaksi;
+    }
+
+    public void setTanggalTransaksi(LocalDate tanggalTransaksi) {
+        this.tanggalTransaksi = tanggalTransaksi;
+    }
+
+    public String getBuktiFotoPath() {
+        return buktiFotoPath;
+    }
+
+    public void setBuktiFotoPath(String buktiFotoPath) {
+        this.buktiFotoPath = buktiFotoPath;
     }
 }

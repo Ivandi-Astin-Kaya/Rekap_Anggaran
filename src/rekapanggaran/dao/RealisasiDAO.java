@@ -11,7 +11,7 @@ public class RealisasiDAO {
 
     public List<ItemAnggaran> findByKegiatan(int kegiatanId, String keyword, String kategoriFilter) throws SQLException {
         List<ItemAnggaran> list = new ArrayList<>();
-        String sql = "SELECT a.id, a.kegiatan_id, k.nama_kegiatan, a.kategori_biaya, a.volume, a.unit, a.harga_satuan, a.jumlah, a.keterangan " +
+        String sql = "SELECT a.id, a.kegiatan_id, k.nama_kegiatan, a.kategori_biaya, a.volume, a.unit, a.harga_satuan, a.jumlah, a.keterangan, a.tanggal_transaksi, a.bukti_foto_path " +
                      "FROM realisasi_anggaran a " +
                      "JOIN kegiatan k ON a.kegiatan_id = k.id " +
                      "WHERE a.kegiatan_id = ? " +
@@ -46,6 +46,9 @@ public class RealisasiDAO {
                     item.setSatuan("Rp");
                     item.setJumlah(rs.getBigDecimal("jumlah"));
                     item.setKeterangan(rs.getString("keterangan"));
+                    Date tanggalTransaksi = rs.getDate("tanggal_transaksi");
+                    item.setTanggalTransaksi(tanggalTransaksi == null ? null : tanggalTransaksi.toLocalDate());
+                    item.setBuktiFotoPath(rs.getString("bukti_foto_path"));
                     list.add(item);
                 }
             }
@@ -54,8 +57,8 @@ public class RealisasiDAO {
     }
 
     public void insert(ItemAnggaran item) throws SQLException {
-        String sql = "INSERT INTO realisasi_anggaran (kegiatan_id, kategori_biaya, volume, unit, harga_satuan, jumlah, keterangan) " +
-                     "VALUES (?, ?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO realisasi_anggaran (kegiatan_id, kategori_biaya, volume, unit, harga_satuan, jumlah, keterangan, tanggal_transaksi, bukti_foto_path) " +
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection conn = DatabaseConfig.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, item.getKegiatanId());
@@ -65,12 +68,14 @@ public class RealisasiDAO {
             ps.setBigDecimal(5, item.getHargaSatuan());
             ps.setBigDecimal(6, item.getJumlah());
             ps.setString(7, item.getKeterangan());
+            ps.setDate(8, item.getTanggalTransaksi() == null ? null : Date.valueOf(item.getTanggalTransaksi()));
+            ps.setString(9, item.getBuktiFotoPath());
             ps.executeUpdate();
         }
     }
 
     public void update(ItemAnggaran item) throws SQLException {
-        String sql = "UPDATE realisasi_anggaran SET kategori_biaya = ?, volume = ?, unit = ?, harga_satuan = ?, jumlah = ?, keterangan = ? " +
+        String sql = "UPDATE realisasi_anggaran SET kategori_biaya = ?, volume = ?, unit = ?, harga_satuan = ?, jumlah = ?, keterangan = ?, tanggal_transaksi = ?, bukti_foto_path = ? " +
                      "WHERE id = ?";
         try (Connection conn = DatabaseConfig.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -80,7 +85,9 @@ public class RealisasiDAO {
             ps.setBigDecimal(4, item.getHargaSatuan());
             ps.setBigDecimal(5, item.getJumlah());
             ps.setString(6, item.getKeterangan());
-            ps.setInt(7, item.getId());
+            ps.setDate(7, item.getTanggalTransaksi() == null ? null : Date.valueOf(item.getTanggalTransaksi()));
+            ps.setString(8, item.getBuktiFotoPath());
+            ps.setInt(9, item.getId());
             ps.executeUpdate();
         }
     }

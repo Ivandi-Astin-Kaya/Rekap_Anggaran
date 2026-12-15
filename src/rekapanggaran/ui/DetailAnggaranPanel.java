@@ -14,18 +14,26 @@ import rekapanggaran.service.LaporanEksporService;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableCellEditor;
+import javax.swing.table.TableCellRenderer;
 import java.awt.*;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
@@ -409,6 +417,53 @@ public class DetailAnggaranPanel extends JPanel {
         return format.format(percentage) + "% dari RAB";
     }
 
+    private void tampilkanPratinjauFoto(String buktiFotoPath) {
+        if (buktiFotoPath == null || buktiFotoPath.isBlank()) {
+            JOptionPane.showMessageDialog(this, "Belum ada foto bukti untuk realisasi ini.",
+                    "Foto Bukti", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
+        try {
+            Path path = AnggaranService.resolveBuktiFotoPath(buktiFotoPath);
+            if (path == null || !Files.isRegularFile(path) || !Files.isReadable(path)) {
+                JOptionPane.showMessageDialog(this, "File foto bukti tidak ditemukan atau tidak dapat dibaca:\n"
+                                + buktiFotoPath,
+                        "Foto Bukti Tidak Tersedia", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+
+            BufferedImage gambar = javax.imageio.ImageIO.read(path.toFile());
+            if (gambar == null) {
+                JOptionPane.showMessageDialog(this, "File bukti tidak dapat dimuat sebagai gambar.",
+                        "Foto Bukti Tidak Valid", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+
+            Dimension ukuranLayar = Toolkit.getDefaultToolkit().getScreenSize();
+            int lebarTersedia = Math.max(1, Math.min(1200, ukuranLayar.width - 80));
+            int tinggiTersedia = Math.max(1, Math.min(800, ukuranLayar.height - 140));
+            double skala = Math.min(1.0, Math.min(lebarTersedia / (double) gambar.getWidth(),
+                    tinggiTersedia / (double) gambar.getHeight()));
+            int lebar = Math.max(1, (int) Math.round(gambar.getWidth() * skala));
+            int tinggi = Math.max(1, (int) Math.round(gambar.getHeight() * skala));
+            Image gambarPratinjau = skala < 1.0
+                    ? gambar.getScaledInstance(lebar, tinggi, Image.SCALE_SMOOTH)
+                    : gambar;
+
+            JLabel labelGambar = new JLabel(new ImageIcon(gambarPratinjau));
+            labelGambar.setHorizontalAlignment(SwingConstants.CENTER);
+            JScrollPane pratinjau = new JScrollPane(labelGambar);
+            pratinjau.setPreferredSize(new Dimension(
+                    Math.min(lebarTersedia, Math.max(360, lebar + 24)),
+                    Math.min(tinggiTersedia, Math.max(260, tinggi + 24))));
+            JOptionPane.showMessageDialog(this, pratinjau, "Pratinjau Foto Bukti", JOptionPane.PLAIN_MESSAGE);
+        } catch (IOException | RuntimeException ex) {
+            JOptionPane.showMessageDialog(this, "Gagal memuat foto bukti: " + ex.getMessage(),
+                    "Foto Bukti Tidak Dapat Dibuka", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     private void aturKolomNomor(JTable tbl) {
         if (tbl.getColumnModel().getColumnCount() == 0) return;
 
@@ -435,6 +490,8 @@ public class DetailAnggaranPanel extends JPanel {
         private final boolean isRencana;
 
         private final JTextField txtKeterangan = new JTextField(18);
+        private final JTextField txtTanggalTransaksi = new JTextField(LocalDate.now().toString(), 12);
+        private final JTextField txtBuktiFoto = new JTextField("Tidak ada foto bukti", 16);
         private final JComboBox<String> cmbKategori = new JComboBox<>(KATEGORI_DEFAULT);
         private final JTextField txtUnit = new JTextField(10);
         private final JTextField txtVolume = new JTextField(10);
@@ -450,6 +507,8 @@ public class DetailAnggaranPanel extends JPanel {
 
         private List<ItemAnggaran> items = new ArrayList<>();
         private Integer selectedItemId = null;
+        private File fileBuktiFotoDipilih;
+        private String buktiFotoPathTerpilih;
 
         public AnggaranSubTab(boolean isRencana) {
             this.isRencana = isRencana;
@@ -461,6 +520,8 @@ public class DetailAnggaranPanel extends JPanel {
             txtJumlahAuto.setFocusable(false);
             txtJumlahAuto.setFont(txtJumlahAuto.getFont().deriveFont(Font.BOLD));
             cmbKategori.setEditable(false);
+            txtBuktiFoto.setEditable(false);
+            txtBuktiFoto.setFocusable(false);
 
             // Form disusun sesuai alur pengisian item anggaran.
             JPanel formPanel = new JPanel(new GridBagLayout());
@@ -479,8 +540,37 @@ public class DetailAnggaranPanel extends JPanel {
             gbc.gridx = 1; gbc.gridwidth = 3; gbc.weightx = 1.0;
             formPanel.add(txtKeterangan, gbc);
 
+            int rowOffset = 0;
+            if (!isRencana) {
+                JButton btnPilihFoto = new JButton("Pilih Foto");
+                JButton btnHapusFoto = new JButton("×");
+                btnHapusFoto.setToolTipText("Hapus bukti foto dari form");
+                btnHapusFoto.setMargin(new Insets(2, 8, 2, 8));
+                JPanel panelFoto = new JPanel(new BorderLayout(6, 0));
+                JPanel panelAksiFoto = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+                panelFoto.setOpaque(false);
+                panelAksiFoto.setOpaque(false);
+                panelFoto.add(txtBuktiFoto, BorderLayout.CENTER);
+                panelAksiFoto.add(btnHapusFoto);
+                panelAksiFoto.add(btnPilihFoto);
+                panelFoto.add(panelAksiFoto, BorderLayout.EAST);
+                btnPilihFoto.addActionListener(e -> pilihFotoBukti());
+                btnHapusFoto.addActionListener(e -> hapusFotoBukti());
+
+                gbc.gridy = 1; gbc.gridwidth = 1;
+                gbc.gridx = 0; gbc.weightx = 0;
+                formPanel.add(new JLabel("Tanggal Transaksi (YYYY-MM-DD):"), gbc);
+                gbc.gridx = 1; gbc.weightx = 1.0;
+                formPanel.add(txtTanggalTransaksi, gbc);
+                gbc.gridx = 2; gbc.weightx = 0;
+                formPanel.add(new JLabel("Bukti Foto:"), gbc);
+                gbc.gridx = 3; gbc.weightx = 1.0;
+                formPanel.add(panelFoto, gbc);
+                rowOffset = 1;
+            }
+
             // Baris 2: Kategori dan unit
-            gbc.gridy = 1; gbc.gridwidth = 1;
+            gbc.gridy = 1 + rowOffset; gbc.gridwidth = 1;
             gbc.gridx = 0; gbc.weightx = 0;
             formPanel.add(new JLabel("Kategori Biaya:"), gbc);
             gbc.gridx = 1; gbc.weightx = 1.0;
@@ -491,7 +581,7 @@ public class DetailAnggaranPanel extends JPanel {
             formPanel.add(txtUnit, gbc);
 
             // Baris 3: Volume dan harga satuan
-            gbc.gridy = 2;
+            gbc.gridy = 2 + rowOffset;
             gbc.gridx = 0; gbc.weightx = 0;
             formPanel.add(new JLabel("Volume:"), gbc);
             gbc.gridx = 1; gbc.weightx = 1.0;
@@ -521,7 +611,7 @@ public class DetailAnggaranPanel extends JPanel {
             previewPanel.setOpaque(false);
             previewPanel.add(new JLabel("Perkiraan jumlah:"), BorderLayout.WEST);
             previewPanel.add(txtJumlahAuto, BorderLayout.CENTER);
-            gbc.gridx = 0; gbc.gridy = 3; gbc.gridwidth = 2; gbc.weightx = 1.0;
+            gbc.gridx = 0; gbc.gridy = 3 + rowOffset; gbc.gridwidth = 2; gbc.weightx = 1.0;
             formPanel.add(previewPanel, gbc);
             gbc.gridx = 2; gbc.gridwidth = 2;
             formPanel.add(btnBar, gbc);
@@ -538,18 +628,28 @@ public class DetailAnggaranPanel extends JPanel {
             filterBar.add(new JLabel("Filter Kategori:"));
             filterBar.add(cmbFilterKategori);
 
-            tableModel = new DefaultTableModel(
-                    new String[]{"No", "Keterangan", "Kategori Biaya", "Volume", "Unit", "Harga Satuan", "Jumlah"}, 0
-            ) {
+            String[] kolom = isRencana
+                    ? new String[]{"No", "Keterangan", "Kategori Biaya", "Volume", "Unit", "Harga Satuan", "Jumlah"}
+                    : new String[]{"No", "Keterangan", "Kategori Biaya", "Volume", "Unit", "Harga Satuan", "Jumlah", "Tanggal Transaksi", "Bukti Foto"};
+            tableModel = new DefaultTableModel(kolom, 0) {
                 @Override
                 public boolean isCellEditable(int row, int column) {
-                    return false;
+                    if (isRencana || column != 8 || row < 0 || row >= items.size()) return false;
+                    String path = items.get(row).getBuktiFotoPath();
+                    return path != null && !path.isBlank();
                 }
             };
             table = new JTable(tableModel);
             UiStyle.styleTable(table);
             table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
             aturKolomNomor(table);
+            if (!isRencana) {
+                int kolomFoto = 8;
+                table.getColumnModel().getColumn(7).setPreferredWidth(115);
+                table.getColumnModel().getColumn(kolomFoto).setPreferredWidth(110);
+                table.getColumnModel().getColumn(kolomFoto).setCellRenderer(new FotoBuktiRenderer());
+                table.getColumnModel().getColumn(kolomFoto).setCellEditor(new FotoBuktiEditor());
+            }
 
             JPanel centerArea = new JPanel(new BorderLayout(6, 6));
             centerArea.setBackground(UiStyle.WHITE);
@@ -638,15 +738,19 @@ public class DetailAnggaranPanel extends JPanel {
 
                 for (ItemAnggaran item : items) {
                     grandTotal = grandTotal.add(item.getJumlah());
-                    tableModel.addRow(new Object[]{
-                            no++,
-                            item.getKeterangan(),
-                            item.getKategoriBiaya(),
-                            FormatUtil.formatAngka(item.getVolume()),
-                            item.getUnit(),
-                            FormatUtil.formatRupiah(item.getHargaSatuan()),
-                            FormatUtil.formatRupiah(item.getJumlah())
-                    });
+                    Object[] row = {
+                            no++, item.getKeterangan(), item.getKategoriBiaya(),
+                            FormatUtil.formatAngka(item.getVolume()), item.getUnit(),
+                            FormatUtil.formatRupiah(item.getHargaSatuan()), FormatUtil.formatRupiah(item.getJumlah())
+                    };
+                    if (!isRencana) {
+                        row = Arrays.copyOf(row, 9);
+                        row[7] = item.getTanggalTransaksi() == null ? "-"
+                                : item.getTanggalTransaksi().format(DateTimeFormatter.ofPattern("dd-MM-uuuu"));
+                        row[8] = item.getBuktiFotoPath() == null || item.getBuktiFotoPath().isBlank()
+                                ? "Tidak ada foto" : "Lihat Foto";
+                    }
+                    tableModel.addRow(row);
                 }
 
                 lblTotalSubTab.setText(
@@ -665,6 +769,14 @@ public class DetailAnggaranPanel extends JPanel {
                 ItemAnggaran item = items.get(row);
                 selectedItemId = item.getId();
                 txtKeterangan.setText(item.getKeterangan() != null ? item.getKeterangan() : "");
+                if (!isRencana) {
+                    fileBuktiFotoDipilih = null;
+                    buktiFotoPathTerpilih = item.getBuktiFotoPath();
+                    txtTanggalTransaksi.setText(item.getTanggalTransaksi() == null ? ""
+                            : item.getTanggalTransaksi().toString());
+                    txtBuktiFoto.setText(buktiFotoPathTerpilih == null || buktiFotoPathTerpilih.isBlank()
+                            ? "Tidak ada foto bukti" : buktiFotoPathTerpilih);
+                }
                 cmbKategori.setSelectedItem(item.getKategoriBiaya());
                 txtUnit.setText(item.getUnit());
                 txtVolume.setText(item.getVolume().stripTrailingZeros().toPlainString());
@@ -690,7 +802,7 @@ public class DetailAnggaranPanel extends JPanel {
                 if (isRencana) {
                     rencanaDAO.insert(item);
                 } else {
-                    realisasiDAO.insert(item);
+                    simpanRealisasi(item, false);
                 }
                 resetForm();
                 loadItems();
@@ -699,6 +811,9 @@ public class DetailAnggaranPanel extends JPanel {
                 JOptionPane.showMessageDialog(this, "Item anggaran berhasil ditambahkan.");
             } catch (IllegalArgumentException ex) {
                 JOptionPane.showMessageDialog(this, ex.getMessage(), "Validasi Input", JOptionPane.WARNING_MESSAGE);
+            } catch (IOException ex) {
+                JOptionPane.showMessageDialog(this, "Gagal memproses foto bukti: " + ex.getMessage(),
+                        "Foto Bukti", JOptionPane.ERROR_MESSAGE);
             } catch (SQLException ex) {
                 JOptionPane.showMessageDialog(this, "Gagal menyimpan item: " + ex.getMessage(), "Error Database", JOptionPane.ERROR_MESSAGE);
             }
@@ -726,7 +841,7 @@ public class DetailAnggaranPanel extends JPanel {
                 if (isRencana) {
                     rencanaDAO.update(item);
                 } else {
-                    realisasiDAO.update(item);
+                    simpanRealisasi(item, true);
                 }
                 resetForm();
                 loadItems();
@@ -735,6 +850,9 @@ public class DetailAnggaranPanel extends JPanel {
                 JOptionPane.showMessageDialog(this, "Item anggaran berhasil diperbarui.");
             } catch (IllegalArgumentException ex) {
                 JOptionPane.showMessageDialog(this, ex.getMessage(), "Validasi Input", JOptionPane.WARNING_MESSAGE);
+            } catch (IOException ex) {
+                JOptionPane.showMessageDialog(this, "Gagal memproses foto bukti: " + ex.getMessage(),
+                        "Foto Bukti", JOptionPane.ERROR_MESSAGE);
             } catch (SQLException ex) {
                 JOptionPane.showMessageDialog(this, "Gagal mengubah item: " + ex.getMessage(), "Error Database", JOptionPane.ERROR_MESSAGE);
             }
@@ -773,7 +891,13 @@ public class DetailAnggaranPanel extends JPanel {
 
         private void resetForm() {
             selectedItemId = null;
+            fileBuktiFotoDipilih = null;
+            buktiFotoPathTerpilih = null;
             txtKeterangan.setText("");
+            if (!isRencana) {
+                txtTanggalTransaksi.setText(LocalDate.now().toString());
+                txtBuktiFoto.setText("Tidak ada foto bukti");
+            }
             cmbKategori.setSelectedIndex(0);
             txtUnit.setText("");
             txtVolume.setText("");
@@ -781,6 +905,96 @@ public class DetailAnggaranPanel extends JPanel {
             txtJumlahAuto.setText("Rp 0");
             table.clearSelection();
             txtKeterangan.requestFocusInWindow();
+        }
+
+        private void pilihFotoBukti() {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setDialogTitle("Pilih Foto Bukti Nota/Kuitansi");
+            chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
+            chooser.setAcceptAllFileFilterUsed(false);
+            chooser.setFileFilter(new FileNameExtensionFilter(
+                    "File gambar (JPG, JPEG, PNG, GIF, BMP)", "jpg", "jpeg", "png", "gif", "bmp"));
+            if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+                fileBuktiFotoDipilih = chooser.getSelectedFile();
+                txtBuktiFoto.setText(fileBuktiFotoDipilih.getAbsolutePath());
+            }
+        }
+
+        private void hapusFotoBukti() {
+            fileBuktiFotoDipilih = null;
+            buktiFotoPathTerpilih = null;
+            txtBuktiFoto.setText("Tidak ada foto bukti");
+        }
+
+        private void simpanRealisasi(ItemAnggaran item, boolean perubahan) throws SQLException, IOException {
+            item.setTanggalTransaksi(AnggaranService.validasiTanggalTransaksi(txtTanggalTransaksi.getText()));
+            String pathFotoBaru = null;
+            if (fileBuktiFotoDipilih != null) {
+                pathFotoBaru = AnggaranService.simpanBuktiFoto(fileBuktiFotoDipilih.toPath());
+                item.setBuktiFotoPath(pathFotoBaru);
+            } else {
+                item.setBuktiFotoPath(perubahan ? buktiFotoPathTerpilih : null);
+            }
+
+            try {
+                if (perubahan) {
+                    realisasiDAO.update(item);
+                } else {
+                    realisasiDAO.insert(item);
+                }
+            } catch (SQLException | RuntimeException ex) {
+                if (pathFotoBaru != null) {
+                    try {
+                        AnggaranService.hapusSalinanBuktiBaru(pathFotoBaru);
+                    } catch (IOException cleanupError) {
+                        ex.addSuppressed(cleanupError);
+                    }
+                }
+                throw ex;
+            }
+        }
+
+        private class FotoBuktiEditor extends AbstractCellEditor implements TableCellEditor {
+            private final JButton tombol = new JButton("Lihat Foto");
+            private String pathFoto;
+
+            private FotoBuktiEditor() {
+                tombol.addActionListener(e -> {
+                    fireEditingStopped();
+                    tampilkanPratinjauFoto(pathFoto);
+                });
+            }
+
+            @Override
+            public Component getTableCellEditorComponent(JTable table, Object value, boolean isSelected,
+                                                         int row, int column) {
+                int barisModel = table.convertRowIndexToModel(row);
+                pathFoto = barisModel >= 0 && barisModel < items.size()
+                        ? items.get(barisModel).getBuktiFotoPath() : null;
+                return tombol;
+            }
+
+            @Override
+            public Object getCellEditorValue() {
+                return "Lihat Foto";
+            }
+        }
+    }
+
+    private static class FotoBuktiRenderer extends JButton implements TableCellRenderer {
+        private FotoBuktiRenderer() {
+            setOpaque(true);
+            setFocusPainted(false);
+            setMargin(new Insets(2, 5, 2, 5));
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+                                                       boolean hasFocus, int row, int column) {
+            String teks = value == null ? "Tidak ada foto" : value.toString();
+            setText(teks);
+            setEnabled("Lihat Foto".equals(teks));
+            return this;
         }
     }
 }

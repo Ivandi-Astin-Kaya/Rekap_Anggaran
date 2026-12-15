@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS realisasi_anggaran (
     harga_satuan DECIMAL(15,2) NOT NULL,
     jumlah DECIMAL(15,2) NOT NULL,
     keterangan TEXT NULL,
+    tanggal_transaksi DATE NOT NULL,
+    bukti_foto_path VARCHAR(500) NULL,
     CONSTRAINT fk_realisasi_kegiatan
         FOREIGN KEY (kegiatan_id) REFERENCES kegiatan(id)
         ON UPDATE CASCADE

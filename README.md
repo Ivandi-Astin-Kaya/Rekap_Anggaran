@@ -68,6 +68,10 @@ Dependensi laporan dikelola Maven: Apache POI `poi-ooxml` 5.4.1 untuk DOCX/XLSX.
 
 Nilai ringkasan dihitung dari data event terpilih: **Total Pemasukan** merepresentasikan total RAB (pagu), **Total Pengeluaran** adalah total realisasi, **Sisa Anggaran** adalah RAB dikurangi realisasi, dan **Anggaran Terealisasi** adalah realisasi dibagi RAB. Skema saat ini tidak menyimpan pemasukan sebagai entitas terpisah. Format mata uang dan persentase ditulis konsisten, misalnya `Rp1.030.000` dan `98,75%`.
 
+## Foto Bukti Realisasi
+
+Foto bukti yang dipilih pada form Realisasi disalin oleh aplikasi ke folder `data/bukti-realisasi`; database menyimpan path relatif salinan tersebut pada `bukti_foto_path`. Jalankan aplikasi dengan direktori kerja proyek yang benar agar folder bukti ditemukan konsisten, dan sertakan folder `data/bukti-realisasi` dalam backup bersama database. Skema `data/schema.sql` mencantumkan kolom `tanggal_transaksi` dan `bukti_foto_path` untuk instalasi baru; skrip ini tidak memigrasikan database yang sudah ada. Foto lama tidak dihapus otomatis ketika bukti diganti atau baris realisasi dihapus.
+
 ## Akses Student
 
 Akun dengan username `student` (huruf besar/kecil tidak dibedakan) hanya dapat melihat dashboard rekapitulasi dan dashboard masing-masing kegiatan melalui sidebar. Akun dengan username lain tetap mendapatkan akses pengelolaan bendahara. Pembatasan ini diterapkan pada tampilan aplikasi desktop; akses database secara langsung harus dibatasi melalui hak akses MySQL tersendiri.
