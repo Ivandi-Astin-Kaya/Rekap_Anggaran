@@ -24,7 +24,6 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -407,11 +406,7 @@ public class DetailAnggaranPanel extends JPanel {
     }
 
     private String formatPersentaseRealisasi(BigDecimal totalRealisasi, BigDecimal totalRencana) {
-        if (totalRencana.compareTo(BigDecimal.ZERO) == 0) {
-            return "0% dari RAB";
-        }
-        BigDecimal percentage = totalRealisasi.multiply(BigDecimal.valueOf(100))
-                .divide(totalRencana, 1, RoundingMode.HALF_UP);
+        BigDecimal percentage = FormatUtil.persentaseRealisasi(totalRealisasi, totalRencana, 1);
         DecimalFormat format = new DecimalFormat("0.#",
                 DecimalFormatSymbols.getInstance(Locale.forLanguageTag("id-ID")));
         return format.format(percentage) + "% dari RAB";

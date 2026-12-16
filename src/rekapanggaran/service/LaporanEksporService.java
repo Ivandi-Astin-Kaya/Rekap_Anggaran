@@ -24,7 +24,6 @@ import rekapanggaran.model.RekapRow;
 import java.awt.Color;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.DecimalFormat;
@@ -537,10 +536,7 @@ public class LaporanEksporService {
     }
 
     private String formatPersentase(BigDecimal realisasi, BigDecimal rencana) {
-        BigDecimal persen = rencana == null || rencana.signum() == 0
-                ? BigDecimal.ZERO
-                : realisasi.multiply(BigDecimal.valueOf(100))
-                .divide(rencana, 2, RoundingMode.HALF_UP);
+        BigDecimal persen = FormatUtil.persentaseRealisasi(realisasi, rencana, 2);
         DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.forLanguageTag("id-ID"));
         symbols.setGroupingSeparator('.');
         symbols.setDecimalSeparator(',');

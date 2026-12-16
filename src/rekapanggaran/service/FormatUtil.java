@@ -1,6 +1,7 @@
 package rekapanggaran.service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Locale;
@@ -29,5 +30,13 @@ public class FormatUtil {
     public static String formatAngka(BigDecimal value) {
         if (value == null) return "0";
         return NUMBER_FORMAT.format(value);
+    }
+
+    public static BigDecimal persentaseRealisasi(BigDecimal realisasi, BigDecimal rencana, int scale) {
+        if (rencana == null || rencana.signum() <= 0) return BigDecimal.ZERO;
+
+        BigDecimal totalRealisasi = realisasi == null ? BigDecimal.ZERO : realisasi;
+        return totalRealisasi.multiply(BigDecimal.valueOf(100))
+                .divide(rencana, scale, RoundingMode.HALF_UP);
     }
 }

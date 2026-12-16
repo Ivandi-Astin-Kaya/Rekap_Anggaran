@@ -11,7 +11,6 @@ import java.awt.*;
 import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.sql.SQLException;
 import java.text.NumberFormat;
 import java.util.Collections;
@@ -374,12 +373,7 @@ public class DashboardPanel extends JPanel {
     }
 
     private String formatPersentaseRealisasi(BigDecimal realisasi, BigDecimal rencana) {
-        if (rencana.signum() == 0) {
-            return "0% dari RAB";
-        }
-
-        BigDecimal persentase = realisasi.multiply(BigDecimal.valueOf(100))
-                .divide(rencana, 1, RoundingMode.HALF_UP);
+        BigDecimal persentase = FormatUtil.persentaseRealisasi(realisasi, rencana, 1);
         NumberFormat formatter = NumberFormat.getNumberInstance(Locale.forLanguageTag("id-ID"));
         formatter.setMaximumFractionDigits(1);
         formatter.setMinimumFractionDigits(0);
