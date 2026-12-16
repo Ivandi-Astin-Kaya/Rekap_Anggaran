@@ -9,15 +9,17 @@ Aplikasi desktop berbasis **Java Swing**, **JDBC**, dan **MySQL** untuk membantu
 - `pom.xml` : Konfigurasi Maven untuk MySQL, ekspor DOCX/XLSX (Apache POI), dan packaging executable `.jar`.
 
 ## Cara Menjalankan
-1. Jalankan layanan **MySQL** di komputer Anda (XAMPP / Laragon / MySQL Server / Homebrew).
-2. Impor atau jalankan skrip `data/schema.sql` di MySQL untuk membuat database `db_rekap_anggaran`.
-3. Sesuaikan username/password database di `config/db.properties` jika diperlukan.
-4. Build dan jalankan via Maven:
+1. Administrator/teknisi memasang dan menjalankan **MySQL Server**. Aplikasi tidak memasang atau menyalakan layanan MySQL.
+2. Administrator mengatur host, port, nama database, username, dan password di `config/db.properties`. Akun tersebut harus diizinkan membuat database dan tabel serta menjalankan operasi data aplikasi.
+3. Build dan jalankan aplikasi:
    ```bash
    mvn clean package
    java -jar target/RekapAnggaran.jar
    ```
-   *(Pastikan folder `config/` berada di direktori yang sama saat menjalankan `java -jar RekapAnggaran.jar` agar pengaturan koneksi terbaca).*
+   Saat startup, aplikasi membaca `data/schema.sql` yang dikemas di JAR, lalu memastikan database dan tabel tersedia sebelum login. Tidak perlu mengimpor skrip secara manual. Jalankan dari direktori proyek atau pastikan folder `config/` berada di direktori kerja agar pengaturan koneksi terbaca.
+4. Pada setiap startup, initializer hanya membuat database/tabel yang belum ada. Aplikasi tidak membuat akun bendahara bawaan; administrator perlu menyiapkan akun awal seperti dijelaskan pada bagian Login.
+
+Jika login belum tampil dan muncul pesan database belum siap, minta administrator memeriksa bahwa MySQL berjalan, nilai di `config/db.properties` benar, dan akun database memiliki izin yang dibutuhkan. Jangan menaruh kredensial database di README atau membagikannya.
 
 ## Periode Organisasi dan Database yang Sudah Ada
 
@@ -33,9 +35,9 @@ Kegiatan baru hanya dapat menggunakan periode aktif. Saat kegiatan lama diedit, 
 
 ## Login dan Akun Pengguna
 
-Saat aplikasi dibuka, masukkan username dan password akun yang sudah tersimpan pada tabel `akun_pengguna`. Tabel akun dibuat oleh `data/schema.sql` (jalankan ulang skrip ini pada database yang sudah ada untuk menambahkan tabelnya).
+Saat aplikasi dibuka, masukkan username dan password akun yang sudah tersimpan pada tabel `akun_pengguna`. Initializer memastikan tabel akun tersedia pada setiap startup; aplikasi tidak mengisi akun atau password default.
 
-Password tidak disimpan sebagai teks biasa. Untuk membuat hash password secara lokal:
+Administrator/teknisi menyiapkan akun bendahara pertama setelah aplikasi berhasil membuat database dan tabel. Password tidak disimpan sebagai teks biasa. Untuk membuat hash secara lokal:
 
 1. Buka PowerShell interaktif di direktori proyek dan pastikan JDK tersedia (`javac` harus bisa dijalankan). Maven tidak diperlukan untuk langkah ini.
 2. Kompilasi `PasswordHasher` beserta generator, lalu jalankan generator:
@@ -47,11 +49,11 @@ Password tidak disimpan sebagai teks biasa. Untuk membuat hash password secara l
    ```
 
 3. Masukkan password dua kali pada prompt terminal (karakter tidak ditampilkan), lalu salin hash yang dicetak.
-4. Masukkan hash tersebut secara manual di MySQL, bukan password aslinya:
+4. Minta administrator memasukkan hash tersebut di MySQL, bukan password aslinya:
 
    ```sql
-   INSERT INTO akun_pengguna (username, password_hash)
-   VALUES ('bendahara', 'TEMPEL_HASH_PBKDF2_DI_SINI');
+   INSERT INTO db_rekap_anggaran.akun_pengguna (username, password_hash)
+   VALUES ('bendahara', 'HASH_PBKDF2_HASIL_GENERATOR');
    ```
 
 Hash dibuat dengan PBKDF2-HMAC-SHA256, salt acak, dan 600.000 iterasi. Proses login mengambil akun menggunakan `PreparedStatement`, sehingga nilai username diperlakukan sebagai data dan bukan bagian dari perintah SQL. Jangan membagikan hash atau password akun.
@@ -71,6 +73,34 @@ Nilai ringkasan dihitung dari data event terpilih: **Total Pemasukan** mereprese
 ## Foto Bukti Realisasi
 
 Foto bukti yang dipilih pada form Realisasi disalin oleh aplikasi ke folder `data/bukti-realisasi`; database menyimpan path relatif salinan tersebut pada `bukti_foto_path`. Jalankan aplikasi dengan direktori kerja proyek yang benar agar folder bukti ditemukan konsisten, dan sertakan folder `data/bukti-realisasi` dalam backup bersama database. Skema `data/schema.sql` mencantumkan kolom `tanggal_transaksi` dan `bukti_foto_path` untuk instalasi baru; skrip ini tidak memigrasikan database yang sudah ada. Foto lama tidak dihapus otomatis ketika bukti diganti atau baris realisasi dihapus.
+
+## Backup dan Pemulihan
+
+Database saja tidak cukup untuk memulihkan foto kuitansi: dump dan folder `data/bukti-realisasi` harus berasal dari set backup yang sama. Untuk hasil konsisten, tutup aplikasi sebelum backup agar tidak ada perubahan transaksi saat database dan berkas disalin. Simpan backup bertanggal di lokasi aman yang terpisah dari komputer aplikasi, dan batasi akses karena berisi data keuangan.
+
+Contoh berikut dijalankan dari direktori proyek di PowerShell. Ganti tanggal dan nama pengguna sesuai lingkungan; opsi `--password` meminta password secara interaktif, jadi password tidak perlu ditulis di perintah:
+
+```powershell
+New-Item -ItemType Directory -Force backup\2026-12-16 | Out-Null
+mysqldump --host=localhost --port=3306 --user=DB_USER --password --single-transaction --databases db_rekap_anggaran --result-file="backup\2026-12-16\db_rekap_anggaran.sql"
+robocopy "data\bukti-realisasi" "backup\2026-12-16\bukti-realisasi" /E
+```
+
+Pastikan berkas SQL dan seluruh isi folder bukti tersimpan bersama dalam folder tanggal yang sama. Jika folder foto belum ada karena belum ada bukti yang disimpan, buat/simpan folder kosong agar isi set backup tetap jelas. Salin set backup ke media atau lokasi terpisah yang aman.
+
+Untuk pemulihan, hentikan aplikasi dan minta administrator memastikan target database yang benar. Jika database tujuan sudah berisi data, buat backup kondisi saat ini dan sepakati prosedur pemulihan terlebih dahulu; jangan mengimpor dump ke database aktif secara sembarang karena import bukan penggabungan data yang aman. Contoh impor dijalankan dari **Command Prompt** Windows (bukan PowerShell), dengan akun yang berwenang:
+
+```bat
+mysql --host=localhost --port=3306 --user=DB_USER --password < backup\2026-12-16\db_rekap_anggaran.sql
+```
+
+Setelah database dipulihkan, kembalikan seluruh isi folder bukti ke lokasi relatif proyek yang sama:
+
+```powershell
+robocopy "backup\2026-12-16\bukti-realisasi" "data\bukti-realisasi" /E
+```
+
+Pulihkan dump dan direktori foto dari set tanggal yang sama sebelum membuka aplikasi. Verifikasi dashboard dan buka beberapa bukti foto untuk memastikan `bukti_foto_path` menemukan berkas yang benar. `CREATE TABLE IF NOT EXISTS` hanya memastikan tabel yang belum ada; perintah ini tidak memperbaiki atau memigrasikan tabel lama yang strukturnya berbeda. Perubahan skema database lama harus dicadangkan dan dimigrasikan administrator secara terpisah serta eksplisit.
 
 ## Akses Student
 
