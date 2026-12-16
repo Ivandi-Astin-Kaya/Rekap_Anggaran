@@ -1,15 +1,16 @@
 package rekapanggaran.config;
 
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Properties;
 
 public class DatabaseConfig {
-    private static final String CONFIG_PATH = "config" + File.separator + "db.properties";
+    private static final Path CONFIG_PATH = ApplicationPaths.resolve("config", "db.properties");
     private static final String JDBC_OPTIONS = "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Jakarta";
 
     public static Connection getConnection() throws SQLException {
@@ -40,11 +41,9 @@ public class DatabaseConfig {
 
     private static Properties loadProperties() throws SQLException {
         Properties props = new Properties();
-        File configFile = new File(CONFIG_PATH);
-
-        if (configFile.exists()) {
-            try (FileInputStream fis = new FileInputStream(configFile)) {
-                props.load(fis);
+        if (Files.exists(CONFIG_PATH)) {
+            try (InputStream input = Files.newInputStream(CONFIG_PATH)) {
+                props.load(input);
             } catch (IOException e) {
                 throw new SQLException("Gagal membaca berkas konfigurasi: " + CONFIG_PATH, e);
             }

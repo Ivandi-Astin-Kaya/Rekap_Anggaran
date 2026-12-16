@@ -74,33 +74,41 @@ Nilai ringkasan dihitung dari data event terpilih: **Total Pemasukan** mereprese
 
 Foto bukti yang dipilih pada form Realisasi disalin oleh aplikasi ke folder `data/bukti-realisasi`; database menyimpan path relatif salinan tersebut pada `bukti_foto_path`. Jalankan aplikasi dengan direktori kerja proyek yang benar agar folder bukti ditemukan konsisten, dan sertakan folder `data/bukti-realisasi` dalam backup bersama database. Skema `data/schema.sql` mencantumkan kolom `tanggal_transaksi` dan `bukti_foto_path` untuk instalasi baru; skrip ini tidak memigrasikan database yang sudah ada. Foto lama tidak dihapus otomatis ketika bukti diganti atau baris realisasi dihapus.
 
-## Backup dan Pemulihan
+## Backup
 
-Database saja tidak cukup untuk memulihkan foto kuitansi: dump dan folder `data/bukti-realisasi` harus berasal dari set backup yang sama. Untuk hasil konsisten, tutup aplikasi sebelum backup agar tidak ada perubahan transaksi saat database dan berkas disalin. Simpan backup bertanggal di lokasi aman yang terpisah dari komputer aplikasi, dan batasi akses karena berisi data keuangan.
+Menu **Backup** hanya ditampilkan untuk Bendahara. Frame menampilkan riwayat **Harian** dan **Bulanan**; snapshot dibuat otomatis, bukan melalui tombol manual. Pilih arsip berstatus **Berhasil**, tekan **Simpan Salinan ZIP**, lalu pilih lokasi tujuan untuk membuat salinan terverifikasi. Operasi ini tidak membuat snapshot baru, tidak mengubah ZIP sumber, database aktif, atau foto aktif. Arsip berstatus **Tidak valid** tidak dapat disalin sebagai backup sukses.
 
-Contoh berikut dijalankan dari direktori proyek di PowerShell. Ganti tanggal dan nama pengguna sesuai lingkungan; opsi `--password` meminta password secara interaktif, jadi password tidak perlu ditulis di perintah:
+### Jadwal dan snapshot
 
-```powershell
-New-Item -ItemType Directory -Force backup\2026-12-16 | Out-Null
-mysqldump --host=localhost --port=3306 --user=DB_USER --password --single-transaction --databases db_rekap_anggaran --result-file="backup\2026-12-16\db_rekap_anggaran.sql"
-robocopy "data\bukti-realisasi" "backup\2026-12-16\bukti-realisasi" /E
-```
+- Setelah database siap saat startup, aplikasi memeriksa ZIP Harian valid untuk tanggal lokal hari ini. Snapshot awal hanya dibuat jika belum ada arsip valid; membuka ulang aplikasi pada tanggal yang sama tidak menulis ulang ZIP atau mengubah waktu pembaruannya. Saat aplikasi aktif, snapshot Harian diperbarui setiap **30 menit**; penutupan normal juga selalu mengambil snapshot terbaru.
+- Hanya ada **satu ZIP Harian per tanggal**. Snapshot baru ditulis ke berkas sementara, diperiksa, lalu menggantikan ZIP tanggal itu secara atomik. ZIP lama yang valid tetap dipakai jika snapshot baru gagal atau terputus.
+- Setelah snapshot Harian berhasil, aplikasi menyelaraskan ZIP Bulanan dengan **snapshot Harian valid paling baru yang tersedia pada bulan kalender tersebut**. Contohnya, jika tersedia snapshot tanggal 15, 18, dan 20, sumber Bulanan adalah tanggal 20. Jika snapshot Harian yang lebih baru dibuat atau snapshot pada tanggal sumber diperbarui, ZIP Bulanan yang sama diganti secara atomik; jika sumber tidak lebih baru, ZIP tidak ditulis ulang. Waktu sumber dicatat sebagai `sourceSnapshotAt` di `manifest.properties` dan ditampilkan pada kolom **Sumber Harian**.
+- ZIP Bulanan bukan snapshot akhir bulan: arsip dapat dibuat atau diperbarui setelah snapshot Harian tersedia, dan hanya mencerminkan snapshot Harian valid terbaru yang sudah ada pada bulan itu. Jika belum ada snapshot Harian valid pada bulan berjalan, ZIP Bulanan baru tidak dibuat.
+- Aksi **Sign out** hanya kembali ke login dan tidak membuat backup penutupan. Scheduler tetap berjalan selama proses aplikasi masih aktif.
+- Saat ditutup normal, aplikasi menunggu refresh Harian lalu sinkronisasi Bulanan selesai dan diverifikasi sebelum keluar. Jika salah satu tahap gagal, arsip valid sebelumnya dipertahankan dan pengguna dapat mencoba lagi, membatalkan penutupan, atau memilih keluar dengan sadar tanpa snapshot terbaru.
 
-Pastikan berkas SQL dan seluruh isi folder bukti tersimpan bersama dalam folder tanggal yang sama. Jika folder foto belum ada karena belum ada bukti yang disimpan, buat/simpan folder kosong agar isi set backup tetap jelas. Salin set backup ke media atau lokasi terpisah yang aman.
+### Isi ZIP, pemeriksaan, dan kegagalan
 
-Untuk pemulihan, hentikan aplikasi dan minta administrator memastikan target database yang benar. Jika database tujuan sudah berisi data, buat backup kondisi saat ini dan sepakati prosedur pemulihan terlebih dahulu; jangan mengimpor dump ke database aktif secara sembarang karena import bukan penggabungan data yang aman. Contoh impor dijalankan dari **Command Prompt** Windows (bukan PowerShell), dengan akun yang berwenang:
+ZIP Harian maupun Bulanan berisi:
 
-```bat
-mysql --host=localhost --port=3306 --user=DB_USER --password < backup\2026-12-16\db_rekap_anggaran.sql
-```
+- `db_rekap_anggaran.sql`: struktur dan data database yang dibaca melalui JDBC; tidak memerlukan `mysqldump`.
+- `bukti-realisasi/`: salinan foto dari `data/bukti-realisasi`, dengan path relatif dipertahankan.
+- `manifest.properties`: waktu snapshot, kategori, status, versi aplikasi, dan—untuk Bulanan—waktu snapshot Harian sumber (`sourceSnapshotAt`). ZIP tidak berisi password database atau `config/db.properties`.
 
-Setelah database dipulihkan, kembalikan seluruh isi folder bukti ke lokasi relatif proyek yang sama:
+Untuk memeriksa hasil, buka **Backup**, pilih tab yang sesuai, lalu tekan **Perbarui Riwayat**. Status **Berhasil** berarti arsip dapat dibuka dan lolos pemeriksaan kelengkapan dasar serta CRC ZIP; pada tab Bulanan, periksa juga tanggal/waktu kolom **Sumber Harian**. Pemeriksaan ini tidak membuktikan dump dapat diimpor atau data dapat dipulihkan. Untuk pemeriksaan isi tambahan, gunakan **Simpan Salinan ZIP**, lalu buka salinannya dengan pengelola arsip dan pastikan SQL, folder foto, serta manifest ada.
 
-```powershell
-robocopy "backup\2026-12-16\bukti-realisasi" "data\bukti-realisasi" /E
-```
+Backup dapat gagal jika MySQL tidak tersedia, koneksi/izin database bermasalah, foto atau folder bukti tidak dapat dibaca, disk penuh, folder arsip tidak dapat ditulis, atau pemeriksaan/pemindahan atomik gagal. Kegagalan dicatat di `backup/backup-scheduler.log`; ZIP parsial tidak ditampilkan sebagai berhasil dan arsip Harian valid sebelumnya tidak diganti. Akun database aplikasi perlu dapat membaca tabel, definisi tabel, dan metadata yang dicadangkan.
 
-Pulihkan dump dan direktori foto dari set tanggal yang sama sebelum membuka aplikasi. Verifikasi dashboard dan buka beberapa bukti foto untuk memastikan `bukti_foto_path` menemukan berkas yang benar. `CREATE TABLE IF NOT EXISTS` hanya memastikan tabel yang belum ada; perintah ini tidak memperbaiki atau memigrasikan tabel lama yang strukturnya berbeda. Perubahan skema database lama harus dicadangkan dan dimigrasikan administrator secara terpisah serta eksplisit.
+### Retensi dan batas perlindungan
+
+- Retensi dijalankan setelah arsip baru berhasil diverifikasi: maksimal **14 ZIP Harian** (satu per tanggal) dan **12 ZIP Bulanan** (satu per bulan). Retensi tiap kategori terpisah. ZIP tidak valid tidak dihapus otomatis.
+- Scheduler bekerja hanya saat proses aplikasi berjalan. Snapshot otomatis tidak dibuat ketika aplikasi tertutup; jika aplikasi baru dibuka lagi, startup hanya menangkap keadaan **tanggal aktual hari itu** dan tidak membuat arsip untuk hari-hari yang terlewat.
+- Mati paksa, crash, atau kehilangan daya tidak dapat menjalankan backup penutupan. Snapshot terbaru yang berhasil dan publikasi atomik menjaga salinan ZIP valid terakhir, tetapi perubahan setelah snapshot tersebut mungkin tidak tercakup; interval 30 menit mengurangi, tetapi tidak menghilangkan, risiko kehilangan data.
+- Hanya perubahan yang sudah tersimpan/di-commit ke MySQL yang dapat masuk dump. Isian form yang belum disimpan tidak otomatis masuk backup.
+- Untuk mengurangi risiko, simpan salinan ZIP penting pada media/lokasi lain yang aman dan pertimbangkan UPS. Backup yang hanya berada pada komputer yang sama tidak melindungi dari kerusakan atau kehilangan perangkat.
+- Restore/pemulihan belum tersedia di aplikasi. Versi lama mungkin pernah mendaftarkan job native; administrator perlu menonaktifkan task **`RekapAnggaran-Backup-Automatis`** Windows, LaunchAgent `com.rekapanggaran.backup.plist` macOS, atau unit timer systemd pengguna Linux bila job itu masih tertinggal.
+
+Arsip ZIP berada di folder aplikasi: `backup/harian/` dan `backup/bulanan/`. Backup tidak mengubah database aktif atau file foto sumber.
 
 ## Akses Student
 

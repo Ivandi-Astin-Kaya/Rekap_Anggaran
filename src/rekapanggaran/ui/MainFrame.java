@@ -4,6 +4,7 @@ import rekapanggaran.dao.KegiatanDAO;
 import rekapanggaran.dao.PeriodeDAO;
 import rekapanggaran.model.Kegiatan;
 import rekapanggaran.model.Periode;
+import rekapanggaran.service.BackupService;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -13,11 +14,13 @@ import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
 
 public class MainFrame extends JFrame {
     private static final String CARD_DASHBOARD = "DASHBOARD";
     private static final String CARD_KEGIATAN = "KEGIATAN";
     private static final String CARD_PERIODE = "PERIODE";
+    private static final String CARD_BACKUP = "BACKUP";
     private static final String CARD_DETAIL = "DETAIL";
     private static final String DETAIL_DASHBOARD = "DASHBOARD";
     private static final String DETAIL_RENCANA = "RENCANA";
@@ -28,20 +31,24 @@ public class MainFrame extends JFrame {
     private final JPanel contentPanel = new JPanel(cardLayout);
     private final KegiatanDAO kegiatanDAO = new KegiatanDAO();
     private final PeriodeDAO periodeDAO = new PeriodeDAO();
+    private final BackupService backupService = new BackupService();
     private final JComboBox<Periode> periodeSelector = new JComboBox<>();
     private final JPanel activityListPanel = new JPanel();
     private final boolean studentUser;
     private JButton dashboardNavButton;
     private JButton activitiesNavButton;
     private JButton periodeNavButton;
+    private JButton backupNavButton;
     private boolean updatingPeriodeSelector;
     private Periode selectedPeriode;
     private String currentView = CARD_DASHBOARD;
     private String activeActivityName = "";
+    private boolean closeBackupInProgress;
 
     private final DashboardPanel dashboardPanel;
     private final KegiatanPanel kegiatanPanel;
     private final PeriodePanel periodePanel;
+    private final BackupPanel backupPanel;
     private final DetailAnggaranPanel detailAnggaranPanel;
     private final Set<Integer> expandedActivityIds = new HashSet<>();
     private int activeActivityId = -1;
@@ -51,7 +58,13 @@ public class MainFrame extends JFrame {
         studentUser = STUDENT_USERNAME.equalsIgnoreCase(username == null ? "" : username.trim());
         UiStyle.configureDefaults();
         setTitle("RekapAnggaran");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent event) {
+                requestCloseWithBackup();
+            }
+        });
         setSize(1280, 820);
         setMinimumSize(new Dimension(1000, 680));
         setLocationRelativeTo(null);
@@ -63,16 +76,19 @@ public class MainFrame extends JFrame {
         if (studentUser) {
             kegiatanPanel = null;
             periodePanel = null;
+            backupPanel = null;
         } else {
             kegiatanPanel = new KegiatanPanel(this::openActivity);
             kegiatanPanel.setOnDataChanged(this::refreshActivities);
             periodePanel = new PeriodePanel(this::refreshPeriodeOptions);
+            backupPanel = new BackupPanel();
         }
 
         contentPanel.setBackground(UiStyle.CANVAS);
         contentPanel.add(dashboardPanel, CARD_DASHBOARD);
         if (kegiatanPanel != null) contentPanel.add(kegiatanPanel, CARD_KEGIATAN);
         if (periodePanel != null) contentPanel.add(periodePanel, CARD_PERIODE);
+        if (backupPanel != null) contentPanel.add(backupPanel, CARD_BACKUP);
         contentPanel.add(detailAnggaranPanel, CARD_DETAIL);
 
         add(createSidebar(), BorderLayout.WEST);
@@ -109,6 +125,7 @@ public class MainFrame extends JFrame {
         dashboardNavButton = createNavButton("Dashboard");
         activitiesNavButton = createNavButton("Kegiatan");
         periodeNavButton = createNavButton("Periode");
+        backupNavButton = studentUser ? null : createNavButton("Backup");
         activitiesNavButton.setVisible(!studentUser);
         dashboardNavButton.addActionListener(e -> {
             activeActivityId = -1;
@@ -125,9 +142,16 @@ public class MainFrame extends JFrame {
             periodePanel.loadData();
             showView(CARD_PERIODE);
         });
+        if (backupNavButton != null) {
+            backupNavButton.addActionListener(e -> {
+                backupPanel.refreshHistory();
+                showView(CARD_BACKUP);
+            });
+        }
         mainNav.add(dashboardNavButton);
         if (!studentUser) mainNav.add(activitiesNavButton);
         if (!studentUser) mainNav.add(periodeNavButton);
+        if (backupNavButton != null) mainNav.add(backupNavButton);
         top.add(mainNav, BorderLayout.CENTER);
 
         JPanel activityHeading = new JPanel(new BorderLayout(5, 0));
@@ -190,6 +214,68 @@ public class MainFrame extends JFrame {
         signOutArea.add(signOutButton, BorderLayout.CENTER);
         sidebar.add(signOutArea, BorderLayout.SOUTH);
         return sidebar;
+    }
+
+    private void requestCloseWithBackup() {
+        if (closeBackupInProgress) {
+            return;
+        }
+        closeBackupInProgress = true;
+        setEnabled(false);
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        setTitle("RekapAnggaran — menyimpan snapshot sebelum keluar...");
+
+        SwingWorker<java.nio.file.Path, Void> worker = new SwingWorker<>() {
+            @Override
+            protected java.nio.file.Path doInBackground() throws Exception {
+                java.nio.file.Path dailyArchive = backupService.refreshDailyBackup();
+                backupService.createOrUpdateMonthlyBackup();
+                return dailyArchive;
+            }
+
+            @Override
+            protected void done() {
+                closeBackupInProgress = false;
+                setEnabled(true);
+                setCursor(Cursor.getDefaultCursor());
+                setTitle("RekapAnggaran");
+                try {
+                    get();
+                    exitApplication();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    handleCloseBackupFailure(e);
+                } catch (ExecutionException e) {
+                    handleCloseBackupFailure(e.getCause() == null ? e : e.getCause());
+                }
+            }
+        };
+        worker.execute();
+    }
+
+    private void handleCloseBackupFailure(Throwable error) {
+        Object[] options = {"Coba Lagi", "Batalkan Penutupan", "Keluar Tanpa Backup"};
+        String details = error.getMessage() == null || error.getMessage().isBlank()
+                ? "Penyebab teknis tidak tersedia." : error.getMessage();
+        int choice = JOptionPane.showOptionDialog(this,
+                "Snapshot sebelum keluar gagal. Arsip valid sebelumnya tetap dipertahankan.\n\n" + details,
+                "Backup Penutupan Gagal", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+                null, options, options[0]);
+        if (choice == 0) {
+            requestCloseWithBackup();
+        } else if (choice == 2) {
+            int confirmation = JOptionPane.showConfirmDialog(this,
+                    "Keluar tanpa snapshot terbaru? Perubahan sejak backup terakhir mungkin tidak tercakup.",
+                    "Konfirmasi Keluar Tanpa Backup", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+            if (confirmation == JOptionPane.YES_OPTION) {
+                exitApplication();
+            }
+        }
+    }
+
+    private void exitApplication() {
+        dispose();
+        System.exit(0);
     }
 
     private JButton createNavButton(String text) {
@@ -315,9 +401,11 @@ public class MainFrame extends JFrame {
         boolean dashboardSelected = CARD_DASHBOARD.equals(currentView);
         boolean activitiesSelected = CARD_KEGIATAN.equals(currentView);
         boolean periodeSelected = CARD_PERIODE.equals(currentView);
+        boolean backupSelected = CARD_BACKUP.equals(currentView);
         setSidebarNavigationState(dashboardNavButton, dashboardSelected);
         setSidebarNavigationState(activitiesNavButton, activitiesSelected || CARD_DETAIL.equals(currentView));
         setSidebarNavigationState(periodeNavButton, periodeSelected);
+        if (backupNavButton != null) setSidebarNavigationState(backupNavButton, backupSelected);
     }
 
     private void setSidebarNavigationState(JButton button, boolean selected) {
@@ -385,6 +473,7 @@ public class MainFrame extends JFrame {
     private void showView(String view) {
         if (studentUser && CARD_KEGIATAN.equals(view)) return;
         if (studentUser && CARD_PERIODE.equals(view)) return;
+        if (studentUser && CARD_BACKUP.equals(view)) return;
         currentView = view;
         cardLayout.show(contentPanel, view);
         updateSidebarNavigation();
@@ -395,6 +484,8 @@ public class MainFrame extends JFrame {
             updateWindowTitle("Kegiatan");
         } else if (CARD_PERIODE.equals(view)) {
             updateWindowTitle("Periode");
+        } else if (CARD_BACKUP.equals(view)) {
+            updateWindowTitle("Backup");
         }
     }
 
