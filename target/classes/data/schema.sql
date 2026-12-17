@@ -48,11 +48,16 @@ CREATE TABLE IF NOT EXISTS rencana_anggaran (
     volume DECIMAL(12,2) NOT NULL,
     unit VARCHAR(50) NOT NULL,
     harga_satuan DECIMAL(15,2) NOT NULL,
-    jumlah DECIMAL(15,2) NOT NULL,
+    jumlah DECIMAL(15,2) GENERATED ALWAYS AS (ROUND(volume * harga_satuan, 2)) STORED,
     keterangan TEXT NULL,
     CONSTRAINT fk_rencana_kegiatan
         FOREIGN KEY (kegiatan_id) REFERENCES kegiatan(id)
-        ON DELETE RESTRICT
+        ON DELETE RESTRICT,
+    CONSTRAINT chk_rencana_volume_positif CHECK (volume > 0),
+    CONSTRAINT chk_rencana_harga_nonnegatif CHECK (harga_satuan >= 0),
+    CONSTRAINT chk_rencana_kategori_biaya CHECK (
+        BINARY kategori_biaya IN (BINARY 'Gaji Upah', BINARY 'Perjalanan', BINARY 'Barang/Jasa', BINARY 'Bahan')
+    )
 );
 
 -- Tabel 3: Realisasi Anggaran Biaya
@@ -63,11 +68,16 @@ CREATE TABLE IF NOT EXISTS realisasi_anggaran (
     volume DECIMAL(12,2) NOT NULL,
     unit VARCHAR(50) NOT NULL,
     harga_satuan DECIMAL(15,2) NOT NULL,
-    jumlah DECIMAL(15,2) NOT NULL,
+    jumlah DECIMAL(15,2) GENERATED ALWAYS AS (ROUND(volume * harga_satuan, 2)) STORED,
     keterangan TEXT NULL,
     tanggal_transaksi DATE NOT NULL,
     bukti_foto_path VARCHAR(500) NULL,
     CONSTRAINT fk_realisasi_kegiatan
         FOREIGN KEY (kegiatan_id) REFERENCES kegiatan(id)
-        ON DELETE RESTRICT
+        ON DELETE RESTRICT,
+    CONSTRAINT chk_realisasi_volume_positif CHECK (volume > 0),
+    CONSTRAINT chk_realisasi_harga_nonnegatif CHECK (harga_satuan >= 0),
+    CONSTRAINT chk_realisasi_kategori_biaya CHECK (
+        BINARY kategori_biaya IN (BINARY 'Gaji Upah', BINARY 'Perjalanan', BINARY 'Barang/Jasa', BINARY 'Bahan')
+    )
 );

@@ -57,8 +57,8 @@ public class RealisasiDAO {
     }
 
     public void insert(ItemAnggaran item) throws SQLException {
-        String sql = "INSERT INTO realisasi_anggaran (kegiatan_id, kategori_biaya, volume, unit, harga_satuan, jumlah, keterangan, tanggal_transaksi, bukti_foto_path) " +
-                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO realisasi_anggaran (kegiatan_id, kategori_biaya, volume, unit, harga_satuan, keterangan, tanggal_transaksi, bukti_foto_path) " +
+                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection conn = DatabaseConfig.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, item.getKegiatanId());
@@ -66,16 +66,15 @@ public class RealisasiDAO {
             ps.setBigDecimal(3, item.getVolume());
             ps.setString(4, item.getUnit());
             ps.setBigDecimal(5, item.getHargaSatuan());
-            ps.setBigDecimal(6, item.getJumlah());
-            ps.setString(7, item.getKeterangan());
-            ps.setDate(8, item.getTanggalTransaksi() == null ? null : Date.valueOf(item.getTanggalTransaksi()));
-            ps.setString(9, item.getBuktiFotoPath());
+            ps.setString(6, item.getKeterangan());
+            ps.setDate(7, item.getTanggalTransaksi() == null ? null : Date.valueOf(item.getTanggalTransaksi()));
+            ps.setString(8, item.getBuktiFotoPath());
             ps.executeUpdate();
         }
     }
 
     public void update(ItemAnggaran item) throws SQLException {
-        String sql = "UPDATE realisasi_anggaran SET kategori_biaya = ?, volume = ?, unit = ?, harga_satuan = ?, jumlah = ?, keterangan = ?, tanggal_transaksi = ?, bukti_foto_path = ? " +
+        String sql = "UPDATE realisasi_anggaran SET kategori_biaya = ?, volume = ?, unit = ?, harga_satuan = ?, keterangan = ?, tanggal_transaksi = ?, bukti_foto_path = ? " +
                      "WHERE id = ?";
         try (Connection conn = DatabaseConfig.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -83,11 +82,10 @@ public class RealisasiDAO {
             ps.setBigDecimal(2, item.getVolume());
             ps.setString(3, item.getUnit());
             ps.setBigDecimal(4, item.getHargaSatuan());
-            ps.setBigDecimal(5, item.getJumlah());
-            ps.setString(6, item.getKeterangan());
-            ps.setDate(7, item.getTanggalTransaksi() == null ? null : Date.valueOf(item.getTanggalTransaksi()));
-            ps.setString(8, item.getBuktiFotoPath());
-            ps.setInt(9, item.getId());
+            ps.setString(5, item.getKeterangan());
+            ps.setDate(6, item.getTanggalTransaksi() == null ? null : Date.valueOf(item.getTanggalTransaksi()));
+            ps.setString(7, item.getBuktiFotoPath());
+            ps.setInt(8, item.getId());
             ps.executeUpdate();
         }
     }

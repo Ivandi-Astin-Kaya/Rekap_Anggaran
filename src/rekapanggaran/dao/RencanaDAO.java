@@ -54,8 +54,8 @@ public class RencanaDAO {
     }
 
     public void insert(ItemAnggaran item) throws SQLException {
-        String sql = "INSERT INTO rencana_anggaran (kegiatan_id, kategori_biaya, volume, unit, harga_satuan, jumlah, keterangan) " +
-                     "VALUES (?, ?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO rencana_anggaran (kegiatan_id, kategori_biaya, volume, unit, harga_satuan, keterangan) " +
+                     "VALUES (?, ?, ?, ?, ?, ?)";
         try (Connection conn = DatabaseConfig.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, item.getKegiatanId());
@@ -63,14 +63,13 @@ public class RencanaDAO {
             ps.setBigDecimal(3, item.getVolume());
             ps.setString(4, item.getUnit());
             ps.setBigDecimal(5, item.getHargaSatuan());
-            ps.setBigDecimal(6, item.getJumlah());
-            ps.setString(7, item.getKeterangan());
+            ps.setString(6, item.getKeterangan());
             ps.executeUpdate();
         }
     }
 
     public void update(ItemAnggaran item) throws SQLException {
-        String sql = "UPDATE rencana_anggaran SET kategori_biaya = ?, volume = ?, unit = ?, harga_satuan = ?, jumlah = ?, keterangan = ? " +
+        String sql = "UPDATE rencana_anggaran SET kategori_biaya = ?, volume = ?, unit = ?, harga_satuan = ?, keterangan = ? " +
                      "WHERE id = ?";
         try (Connection conn = DatabaseConfig.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -78,9 +77,8 @@ public class RencanaDAO {
             ps.setBigDecimal(2, item.getVolume());
             ps.setString(3, item.getUnit());
             ps.setBigDecimal(4, item.getHargaSatuan());
-            ps.setBigDecimal(5, item.getJumlah());
-            ps.setString(6, item.getKeterangan());
-            ps.setInt(7, item.getId());
+            ps.setString(5, item.getKeterangan());
+            ps.setInt(6, item.getId());
             ps.executeUpdate();
         }
     }

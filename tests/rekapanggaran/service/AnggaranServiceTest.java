@@ -2,10 +2,12 @@ package rekapanggaran.service;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import rekapanggaran.model.ItemAnggaran;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -28,6 +30,39 @@ class AnggaranServiceTest {
     void validasiTanggalTransaksiMenolakNilaiKosongDanFormatSalah() {
         assertThrows(IllegalArgumentException.class, () -> AnggaranService.validasiTanggalTransaksi(" "));
         assertThrows(IllegalArgumentException.class, () -> AnggaranService.validasiTanggalTransaksi("15/12/2026"));
+    }
+
+    @Test
+    void validasiItemMenerimaSemuaKategoriResmiDanHargaNol() {
+        for (String kategori : AnggaranService.KATEGORI_BIAYA_VALID) {
+            ItemAnggaran item = validasiItem(kategori, "1", "0");
+            assertEquals(kategori, item.getKategoriBiaya());
+            assertEquals(new BigDecimal("0.00"), item.getJumlah());
+        }
+    }
+
+    @Test
+    void validasiItemMenolakKategoriDiLuarDaftarResmi() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> validasiItem("Transportasi", "1", "1000"));
+
+        assertTrue(exception.getMessage().contains("Kategori biaya harus salah satu"));
+    }
+
+    @Test
+    void validasiItemMenerimaVolumePositifDanMenolakNolAtauNegatif() {
+        assertEquals(new BigDecimal("2000.00"), validasiItem("Bahan", "2", "1000").getJumlah());
+
+        assertTrue(assertThrows(IllegalArgumentException.class,
+                () -> validasiItem("Bahan", "0", "1000")).getMessage().contains("lebih besar dari 0"));
+        assertTrue(assertThrows(IllegalArgumentException.class,
+                () -> validasiItem("Bahan", "-1", "1000")).getMessage().contains("lebih besar dari 0"));
+    }
+
+    @Test
+    void validasiItemMenolakHargaSatuanNegatif() {
+        assertTrue(assertThrows(IllegalArgumentException.class,
+                () -> validasiItem("Perjalanan", "1", "-1")).getMessage().contains("tidak boleh bernilai negatif"));
     }
 
     @Test
@@ -70,5 +105,9 @@ class AnggaranServiceTest {
         try (var files = Files.list(folder)) {
             return files.count();
         }
+    }
+
+    private ItemAnggaran validasiItem(String kategori, String volume, String harga) {
+        return AnggaranService.validasiItemAnggaran(1, kategori, volume, "pcs", harga, "Rp", "Tes item");
     }
 }

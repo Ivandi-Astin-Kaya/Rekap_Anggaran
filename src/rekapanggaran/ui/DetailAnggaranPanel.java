@@ -36,11 +36,11 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class DetailAnggaranPanel extends JPanel {
-    private static final String[] KATEGORI_DEFAULT = {
-            "Gaji Upah", "Perjalanan", "Barang/Jasa", "Bahan"
-    };
+    private static final Logger LOGGER = Logger.getLogger(DetailAnggaranPanel.class.getName());
 
     private final RencanaDAO rencanaDAO = new RencanaDAO();
     private final RealisasiDAO realisasiDAO = new RealisasiDAO();
@@ -487,7 +487,8 @@ public class DetailAnggaranPanel extends JPanel {
         private final JTextField txtKeterangan = new JTextField(18);
         private final JTextField txtTanggalTransaksi = new JTextField(LocalDate.now().toString(), 12);
         private final JTextField txtBuktiFoto = new JTextField("Tidak ada foto bukti", 16);
-        private final JComboBox<String> cmbKategori = new JComboBox<>(KATEGORI_DEFAULT);
+        private final JComboBox<String> cmbKategori = new JComboBox<>(
+                AnggaranService.KATEGORI_BIAYA_VALID.toArray(String[]::new));
         private final JTextField txtUnit = new JTextField(10);
         private final JTextField txtVolume = new JTextField(10);
         private final JTextField txtHargaSatuan = new JTextField(12);
@@ -615,7 +616,7 @@ public class DetailAnggaranPanel extends JPanel {
             JPanel filterBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
             filterBar.setBackground(UiStyle.WHITE);
             cmbFilterKategori.addItem("Semua");
-            for (String kat : KATEGORI_DEFAULT) {
+            for (String kat : AnggaranService.KATEGORI_BIAYA_VALID) {
                 cmbFilterKategori.addItem(kat);
             }
             filterBar.add(new JLabel("Cari Item:"));
@@ -810,7 +811,7 @@ public class DetailAnggaranPanel extends JPanel {
                 JOptionPane.showMessageDialog(this, "Gagal memproses foto bukti: " + ex.getMessage(),
                         "Foto Bukti", JOptionPane.ERROR_MESSAGE);
             } catch (SQLException ex) {
-                JOptionPane.showMessageDialog(this, "Gagal menyimpan item: " + ex.getMessage(), "Error Database", JOptionPane.ERROR_MESSAGE);
+                tampilkanKesalahanDatabase("menyimpan", ex);
             }
         }
 
@@ -849,7 +850,7 @@ public class DetailAnggaranPanel extends JPanel {
                 JOptionPane.showMessageDialog(this, "Gagal memproses foto bukti: " + ex.getMessage(),
                         "Foto Bukti", JOptionPane.ERROR_MESSAGE);
             } catch (SQLException ex) {
-                JOptionPane.showMessageDialog(this, "Gagal mengubah item: " + ex.getMessage(), "Error Database", JOptionPane.ERROR_MESSAGE);
+                tampilkanKesalahanDatabase("mengubah", ex);
             }
         }
 
@@ -882,6 +883,16 @@ public class DetailAnggaranPanel extends JPanel {
                     JOptionPane.showMessageDialog(this, "Gagal menghapus item: " + ex.getMessage(), "Error Database", JOptionPane.ERROR_MESSAGE);
                 }
             }
+        }
+
+        private void tampilkanKesalahanDatabase(String tindakan, SQLException exception) {
+            LOGGER.log(Level.SEVERE, "Gagal " + tindakan + " item anggaran.", exception);
+            String pesan = pesanConstraintDatabase(exception);
+            if (pesan == null) {
+                pesan = "Gagal " + tindakan + " item anggaran karena masalah database. " +
+                        "Silakan coba kembali atau hubungi administrator.";
+            }
+            JOptionPane.showMessageDialog(this, pesan, "Data Tidak Dapat Disimpan", JOptionPane.ERROR_MESSAGE);
         }
 
         private void resetForm() {
@@ -991,5 +1002,31 @@ public class DetailAnggaranPanel extends JPanel {
             setEnabled("Lihat Foto".equals(teks));
             return this;
         }
+    }
+
+    static String pesanConstraintDatabase(SQLException exception) {
+        for (SQLException current = exception; current != null; current = current.getNextException()) {
+            String detail = current.getMessage() == null ? "" : current.getMessage().toLowerCase(Locale.ROOT);
+            if (detail.contains("chk_rencana_volume_positif") || detail.contains("chk_realisasi_volume_positif")) {
+                return "Volume harus lebih besar dari 0.";
+            }
+            if (detail.contains("chk_rencana_harga_nonnegatif") || detail.contains("chk_realisasi_harga_nonnegatif")) {
+                return "Harga satuan tidak boleh bernilai negatif.";
+            }
+            if (detail.contains("chk_rencana_kategori_biaya") || detail.contains("chk_realisasi_kategori_biaya")) {
+                return "Pilih kategori biaya yang tersedia: Gaji Upah, Perjalanan, Barang/Jasa, atau Bahan.";
+            }
+            if (current.getErrorCode() == 3105 || detail.contains("generated column")) {
+                return "Jumlah dihitung otomatis dari volume dan harga satuan. Periksa kembali nilai tersebut.";
+            }
+            if (current.getErrorCode() == 3819) {
+                return "Data ditolak oleh aturan integritas. Periksa volume, harga satuan, dan kategori biaya.";
+            }
+            String state = current.getSQLState();
+            if (state != null && state.startsWith("23")) {
+                return "Data ditolak oleh aturan integritas database. Periksa volume, harga satuan, kategori, dan kelengkapan data.";
+            }
+        }
+        return null;
     }
 }

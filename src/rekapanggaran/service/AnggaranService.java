@@ -12,12 +12,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
 public class AnggaranService {
+    public static final List<String> KATEGORI_BIAYA_VALID = List.of(
+            "Gaji Upah", "Perjalanan", "Barang/Jasa", "Bahan"
+    );
     private static final Set<String> EKSTENSI_FOTO_DIDUKUNG = Set.of("jpg", "jpeg", "png", "gif", "bmp");
+    private static final Set<String> KATEGORI_BIAYA_SET = Set.copyOf(KATEGORI_BIAYA_VALID);
     private static final Path FOLDER_BUKTI = Path.of("data", "bukti-realisasi");
 
     public static Kegiatan validasiKegiatan(String nama, String tanggalStr, String keterangan) {
@@ -124,8 +129,10 @@ public class AnggaranService {
             String satuan,
             String keterangan
     ) {
-        if (kategoriBiaya == null || kategoriBiaya.trim().isEmpty()) {
-            throw new IllegalArgumentException("Kategori biaya wajib diisi atau dipilih.");
+        String kategoriClean = kategoriBiaya == null ? "" : kategoriBiaya.trim();
+        if (!KATEGORI_BIAYA_SET.contains(kategoriClean)) {
+            throw new IllegalArgumentException(
+                    "Kategori biaya harus salah satu dari: " + String.join(", ", KATEGORI_BIAYA_VALID) + ".");
         }
         if (volumeStr == null || volumeStr.trim().isEmpty()) {
             throw new IllegalArgumentException("Volume wajib diisi.");
@@ -162,7 +169,7 @@ public class AnggaranService {
 
         ItemAnggaran item = new ItemAnggaran();
         item.setKegiatanId(kegiatanId);
-        item.setKategoriBiaya(kategoriBiaya.trim());
+        item.setKategoriBiaya(kategoriClean);
         item.setVolume(volume);
         item.setUnit(unit.trim());
         item.setHargaSatuan(hargaSatuan);

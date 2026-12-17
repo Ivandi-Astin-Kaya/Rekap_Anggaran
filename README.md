@@ -5,6 +5,7 @@ Aplikasi desktop berbasis **Java Swing**, **JDBC**, dan **MySQL** untuk membantu
 ## Struktur Folder
 - `config/db.properties` : Pengaturan koneksi database MySQL (jalur relatif).
 - `data/schema.sql` : Skrip pembuatan database `db_rekap_anggaran` beserta tabel akun, periode, kegiatan, RAB, dan realisasi untuk instalasi baru.
+- `data/migrations/` : Skrip migrasi satu kali untuk perubahan skema database lama yang harus dijalankan administrator.
 - `src/rekapanggaran/` : Kode sumber Java (Main, Config, Model, DAO, Service, dan UI Swing).
 - `pom.xml` : Konfigurasi Maven untuk MySQL, ekspor DOCX/XLSX (Apache POI), dan packaging executable `.jar`.
 
@@ -20,6 +21,20 @@ Aplikasi desktop berbasis **Java Swing**, **JDBC**, dan **MySQL** untuk membantu
 4. Pada setiap startup, initializer hanya membuat database/tabel yang belum ada. Aplikasi tidak membuat akun bendahara bawaan; administrator perlu menyiapkan akun awal seperti dijelaskan pada bagian Login.
 
 Jika login belum tampil dan muncul pesan database belum siap, minta administrator memeriksa bahwa MySQL berjalan, nilai di `config/db.properties` benar, dan akun database memiliki izin yang dibutuhkan. Jangan menaruh kredensial database di README atau membagikannya.
+
+## Integritas Item Anggaran
+
+Skema item RAB dan realisasi menargetkan **MySQL 8.0.16 atau lebih baru**. Volume harus lebih besar dari nol, harga satuan boleh nol tetapi tidak boleh negatif, dan kategori biaya harus tepat salah satu dari `Gaji Upah`, `Perjalanan`, `Barang/Jasa`, atau `Bahan`. Kolom `jumlah` dibuat oleh MySQL sebagai hasil `ROUND(volume * harga_satuan, 2)` dan tidak boleh dikirim saat INSERT/UPDATE.
+
+Untuk instalasi baru, aturan tersebut sudah ada di `data/schema.sql`. `CREATE TABLE IF NOT EXISTS` saat startup tidak memigrasikan tabel yang sudah ada. Administrator harus mencadangkan database dan folder `data/bukti-realisasi`, menghentikan aplikasi agar tidak ada penulisan selama migrasi, lalu menjalankan skrip satu kali secara manual pada database lama yang memakai skema item sebelumnya. Buka `data/migrations/001_enforce_budget_item_integrity.sql` di MySQL Workbench dan eksekusi seluruh skrip, atau jalankan dari Windows Command Prompt di direktori proyek:
+
+```cmd
+mysql --host=localhost --port=3306 --user=DB_USER --password < data\migrations\001_enforce_budget_item_integrity.sql
+```
+
+Ganti host/port/user sesuai konfigurasi. Opsi `--password` meminta password secara interaktif; jangan menaruh password pada command line atau file proyek. Server target migrasi adalah MySQL 8.0.16+ (migrasi ini tidak menambahkan dukungan khusus MariaDB). Migrasi memeriksa versi server, tabel, seluruh nilai volume/harga/kategori, serta kesesuaian `jumlah` lama terhadap hasil perkalian yang dibulatkan sebelum menjalankan `ALTER TABLE`.
+
+Jika preflight menemukan record bermasalah, migrasi menampilkan hingga 50 record per tabel beserta ID, kategori, nilai lama, dan `jumlah` yang seharusnya, lalu berhenti tanpa mengubah tabel item atau data. Setelah backup, administrator harus memperbaiki record secara manual dan menjalankan migrasi kembali; aplikasi tidak menormalisasi data historis. Prosedur bantu migrasi dapat tertinggal setelah preflight gagal dan akan dibersihkan saat skrip dijalankan ulang. Jangan jalankan skrip pada database produksi sebelum backup dan pemeriksaan hasil preflight; DDL MySQL tidak dijamin rollback-transaksional jika terjadi kegagalan setelah ALTER dimulai.
 
 ## Periode Organisasi dan Database yang Sudah Ada
 
