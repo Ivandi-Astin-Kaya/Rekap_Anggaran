@@ -1,7 +1,7 @@
 -- Jalankan secara manual pada MySQL 8.0.16+ setelah membuat backup.
 -- Migrasi memeriksa kedua tabel sebelum melakukan ALTER. Jika preflight gagal,
 -- tidak ada tabel item yang diubah. DDL MySQL tidak bersifat transaksional.
-USE db_rekap_anggaran;
+USE db_rekapanggaran;
 
 DROP PROCEDURE IF EXISTS migrate_budget_item_integrity;
 DELIMITER $$

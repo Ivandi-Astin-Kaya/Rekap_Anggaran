@@ -61,7 +61,7 @@ class BackupServiceTest {
             assertEquals(1, files.count());
         }
         try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.UTF_8)) {
-            try (InputStream input = zip.getInputStream(zip.getEntry("db_rekap_anggaran.sql"))) {
+            try (InputStream input = zip.getInputStream(zip.getEntry("db_rekapanggaran.sql"))) {
                 assertEquals("CREATE TABLE sample(id INT);\nINSERT INTO sample VALUES (1);\n",
                         new String(input.readAllBytes(), StandardCharsets.UTF_8));
             }
@@ -120,7 +120,7 @@ class BackupServiceTest {
             assertEquals(1, files.count());
         }
         try (ZipFile zip = new ZipFile(refreshed.toFile(), StandardCharsets.UTF_8);
-             InputStream input = zip.getInputStream(zip.getEntry("db_rekap_anggaran.sql"))) {
+             InputStream input = zip.getInputStream(zip.getEntry("db_rekapanggaran.sql"))) {
             assertEquals("SQL terbaru", new String(input.readAllBytes(), StandardCharsets.UTF_8));
         }
         assertEquals(LocalDateTime.of(2026, 12, 16, 17, 0),
@@ -194,7 +194,7 @@ class BackupServiceTest {
         assertEquals(archive, replacement);
         assertEquals(1, countSuccessful(replacementService.readHistory(BackupService.Category.HARIAN)));
         try (ZipFile zip = new ZipFile(replacement.toFile(), StandardCharsets.UTF_8);
-             InputStream input = zip.getInputStream(zip.getEntry("db_rekap_anggaran.sql"))) {
+             InputStream input = zip.getInputStream(zip.getEntry("db_rekapanggaran.sql"))) {
             assertEquals("SQL hasil pengganti", new String(input.readAllBytes(), StandardCharsets.UTF_8));
         }
     }
@@ -474,7 +474,7 @@ class BackupServiceTest {
 
     private String readSql(Path archive) throws IOException {
         try (ZipFile zip = new ZipFile(archive.toFile(), StandardCharsets.UTF_8);
-             InputStream input = zip.getInputStream(zip.getEntry("db_rekap_anggaran.sql"))) {
+             InputStream input = zip.getInputStream(zip.getEntry("db_rekapanggaran.sql"))) {
             return new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
     }

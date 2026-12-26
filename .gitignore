@@ -1,0 +1,5 @@
+/.junie/
+/target/
+/backup/
+/config/db.properties
+/data/bukti-realisasi/

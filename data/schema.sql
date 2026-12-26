@@ -1,8 +1,8 @@
-CREATE DATABASE IF NOT EXISTS db_rekap_anggaran
+CREATE DATABASE IF NOT EXISTS db_rekapanggaran
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
-USE db_rekap_anggaran;
+USE db_rekapanggaran;
 
 -- Akun login aplikasi. password_hash berisi hash PBKDF2, bukan password asli.
 CREATE TABLE IF NOT EXISTS akun_pengguna (

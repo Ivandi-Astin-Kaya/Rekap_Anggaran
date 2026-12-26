@@ -61,7 +61,7 @@ import java.util.zip.ZipOutputStream;
 
 public class BackupService {
     private static final Logger LOGGER = Logger.getLogger(BackupService.class.getName());
-    private static final String SQL_ENTRY = "db_rekap_anggaran.sql";
+    private static final String SQL_ENTRY = "db_rekapanggaran.sql";
     private static final String MANIFEST_ENTRY = "manifest.properties";
     private static final String EVIDENCE_ENTRY = "bukti-realisasi/";
     private static final int BUFFER_SIZE = 64 * 1024;

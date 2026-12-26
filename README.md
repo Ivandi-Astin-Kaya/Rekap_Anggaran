@@ -4,20 +4,20 @@ Aplikasi desktop berbasis **Java Swing**, **JDBC**, dan **MySQL** untuk membantu
 
 ## Struktur Folder
 - `config/db.properties` : Pengaturan koneksi database MySQL (jalur relatif).
-- `data/schema.sql` : Skrip pembuatan database `db_rekap_anggaran` beserta tabel akun, periode, kegiatan, RAB, dan realisasi untuk instalasi baru.
+- `data/schema.sql` : Skrip pembuatan database `db_rekapanggaran` beserta tabel akun, periode, kegiatan, RAB, dan realisasi untuk instalasi baru.
 - `data/migrations/` : Skrip migrasi satu kali untuk perubahan skema database lama yang harus dijalankan administrator.
 - `src/rekapanggaran/` : Kode sumber Java (Main, Config, Model, DAO, Service, dan UI Swing).
 - `pom.xml` : Konfigurasi Maven untuk MySQL, ekspor DOCX/XLSX (Apache POI), dan packaging executable `.jar`.
 
 ## Cara Menjalankan
 1. Administrator/teknisi memasang dan menjalankan **MySQL Server**. Aplikasi tidak memasang atau menyalakan layanan MySQL.
-2. Administrator mengatur host, port, nama database, username, dan password di `config/db.properties`. Akun tersebut harus diizinkan membuat database dan tabel serta menjalankan operasi data aplikasi.
+2. Salin `config/db.properties.example` menjadi `config/db.properties`, lalu atur host, port, username, dan password untuk server lokal. Konfigurasi contoh sudah menargetkan `db_rekapanggaran`; jangan menyimpan kredensial pada file contoh atau README. Akun database harus diizinkan membuat database dan tabel serta menjalankan operasi data aplikasi.
 3. Build dan jalankan aplikasi:
    ```bash
    mvn clean package
    java -jar target/RekapAnggaran.jar
    ```
-   Saat startup, aplikasi membaca `data/schema.sql` yang dikemas di JAR, lalu memastikan database dan tabel tersedia sebelum login. Tidak perlu mengimpor skrip secara manual. Jalankan dari direktori proyek atau pastikan folder `config/` berada di direktori kerja agar pengaturan koneksi terbaca.
+   Saat startup, aplikasi membaca `data/schema.sql` yang dikemas di JAR, lalu memastikan database `db_rekapanggaran` dan tabel-tabel kosong tersedia sebelum login. Tidak perlu mengimpor skrip secara manual. Database dan tabel yang sudah ada tidak dihapus atau diisi ulang; database lama yang namanya berbeda tidak disentuh. Jalankan dari direktori proyek atau pastikan folder `config/` berada di direktori kerja agar pengaturan koneksi terbaca.
 4. Pada setiap startup, initializer hanya membuat database/tabel yang belum ada. Aplikasi tidak membuat akun bendahara bawaan; administrator perlu menyiapkan akun awal seperti dijelaskan pada bagian Login.
 
 Jika login belum tampil dan muncul pesan database belum siap, minta administrator memeriksa bahwa MySQL berjalan, nilai di `config/db.properties` benar, dan akun database memiliki izin yang dibutuhkan. Jangan menaruh kredensial database di README atau membagikannya.
@@ -67,7 +67,7 @@ Administrator/teknisi menyiapkan akun bendahara pertama setelah aplikasi berhasi
 4. Minta administrator memasukkan hash tersebut di MySQL, bukan password aslinya:
 
    ```sql
-   INSERT INTO db_rekap_anggaran.akun_pengguna (username, password_hash)
+   INSERT INTO db_rekapanggaran.akun_pengguna (username, password_hash)
    VALUES ('bendahara', 'HASH_PBKDF2_HASIL_GENERATOR');
    ```
 
@@ -106,7 +106,7 @@ Menu **Backup** hanya ditampilkan untuk Bendahara. Frame menampilkan riwayat **H
 
 ZIP Harian maupun Bulanan berisi:
 
-- `db_rekap_anggaran.sql`: struktur dan data database yang dibaca melalui JDBC; tidak memerlukan `mysqldump`.
+- `db_rekapanggaran.sql`: struktur dan data database yang dibaca melalui JDBC; tidak memerlukan `mysqldump`.
 - `bukti-realisasi/`: salinan foto dari `data/bukti-realisasi`, dengan path relatif dipertahankan.
 - `manifest.properties`: waktu snapshot, kategori, status, versi aplikasi, dan—untuk Bulanan—waktu snapshot Harian sumber (`sourceSnapshotAt`). ZIP tidak berisi password database atau `config/db.properties`.
 

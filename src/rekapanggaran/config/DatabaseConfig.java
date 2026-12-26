@@ -17,7 +17,7 @@ public class DatabaseConfig {
         Properties props = loadProperties();
         String host = props.getProperty("db.host", "localhost").trim();
         String port = props.getProperty("db.port", "3306").trim();
-        String dbName = validatedDatabaseName(props.getProperty("db.name", "db_rekap_anggaran").trim());
+        String dbName = validatedDatabaseName(props.getProperty("db.name", "db_rekapanggaran").trim());
         String user = props.getProperty("db.user", "root").trim();
         String password = props.getProperty("db.password", "");
 
@@ -36,7 +36,7 @@ public class DatabaseConfig {
 
     public static String getDatabaseName() throws SQLException {
         Properties props = loadProperties();
-        return validatedDatabaseName(props.getProperty("db.name", "db_rekap_anggaran").trim());
+        return validatedDatabaseName(props.getProperty("db.name", "db_rekapanggaran").trim());
     }
 
     private static Properties loadProperties() throws SQLException {
